@@ -112,7 +112,7 @@ async def run_due_checks() -> int:
                 try:
                     await check_service(task_session, service)
                 except Exception:
-                    logger.exception("Servis kontrolü başarısız: %s", service.url)
+                    logger.exception("Health check failed: %s", service.url)
                     task_session.rollback()
 
     await asyncio.gather(*(guarded(service_id) for service_id in due_ids))
@@ -120,14 +120,14 @@ async def run_due_checks() -> int:
 
 
 async def monitoring_loop(stop_event: asyncio.Event) -> None:
-    logger.info("İzleme döngüsü başladı (tick=%ss)", settings.monitoring_tick_seconds)
+    logger.info("Monitoring loop started (tick=%ss)", settings.monitoring_tick_seconds)
     while not stop_event.is_set():
         try:
             await run_due_checks()
         except Exception:
-            logger.exception("İzleme turu hata verdi")
+            logger.exception("Monitoring tick failed")
         try:
             await asyncio.wait_for(stop_event.wait(), timeout=settings.monitoring_tick_seconds)
         except TimeoutError:
             continue
-    logger.info("İzleme döngüsü durdu")
+    logger.info("Monitoring loop stopped")

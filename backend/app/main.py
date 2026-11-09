@@ -32,7 +32,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if settings.monitoring_enabled:
         monitor_task = asyncio.create_task(monitoring_loop(stop_event))
 
-    logger.info("%s hazır — ortam: %s", settings.app_name, settings.environment)
+    logger.info("%s ready - environment: %s", settings.app_name, settings.environment)
     try:
         yield
     finally:

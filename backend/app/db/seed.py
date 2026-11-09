@@ -316,4 +316,4 @@ def seed_demo_data() -> None:
 
         session.commit()
 
-    logger.info("Demo veri oluşturuldu — giriş: %s / %s", DEMO_EMAIL, DEMO_PASSWORD)
+    logger.info("Demo data created - login: %s / %s", DEMO_EMAIL, DEMO_PASSWORD)
