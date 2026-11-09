@@ -1,0 +1,286 @@
+"""Görev uç noktaları: liste, oluşturma, güncelleme, sıralama ve silme."""
+
+from fastapi import APIRouter, HTTPException, Query, status
+from sqlalchemy import delete, func, or_
+from sqlmodel import Session, select
+
+from app.api.deps import CurrentUser, DbSession, get_project_for_user, get_task_for_user
+from app.core.security import utcnow
+from app.models.project import Project, ProjectMember, Role
+from app.models.task import Label, Task, TaskLabelLink, TaskPriority, TaskStatus
+from app.schemas.task import TaskCreate, TaskMove, TaskRead, TaskUpdate
+from app.services.activity import log_activity
+from app.services.serializers import task_to_read
+
+router = APIRouter(tags=["tasks"])
+
+STATUS_LABELS: dict[TaskStatus, str] = {
+    TaskStatus.BACKLOG: "Backlog",
+    TaskStatus.TODO: "Yapılacak",
+    TaskStatus.IN_PROGRESS: "Devam ediyor",
+    TaskStatus.IN_REVIEW: "İncelemede",
+    TaskStatus.DONE: "Tamamlandı",
+}
+
+
+def _next_position(session: Session, project_id: int, task_status: TaskStatus) -> int:
+    current = session.exec(
+        select(func.max(Task.position)).where(
+            Task.project_id == project_id, Task.status == task_status
+        )
+    ).one()
+    return 0 if current is None else current + 1
+
+
+def _resolve_labels(session: Session, project_id: int, label_ids: list[int]) -> list[Label]:
+    if not label_ids:
+        return []
+    labels = session.exec(
+        select(Label).where(Label.id.in_(label_ids), Label.project_id == project_id)
+    ).all()
+    if len(labels) != len(set(label_ids)):
+        raise HTTPException(status_code=400, detail="Geçersiz etiket seçildi")
+    return list(labels)
+
+
+def _ensure_assignee(session: Session, project: Project, assignee_id: int | None) -> None:
+    if assignee_id is None or assignee_id == project.owner_id:
+        return
+    membership = session.exec(
+        select(ProjectMember).where(
+            ProjectMember.project_id == project.id, ProjectMember.user_id == assignee_id
+        )
+    ).first()
+    if membership is None:
+        raise HTTPException(status_code=400, detail="Atanan kişi bu projenin üyesi değil")
+
+
+def _reorder(session: Session, project_id: int, task_status: TaskStatus) -> None:
+    tasks = session.exec(
+        select(Task)
+        .where(Task.project_id == project_id, Task.status == task_status)
+        .order_by(Task.position, Task.id)
+    ).all()
+    for index, item in enumerate(tasks):
+        if item.position != index:
+            item.position = index
+            session.add(item)
+
+
+@router.get("/projects/{project_id}/tasks", response_model=list[TaskRead])
+def list_tasks(
+    project_id: int,
+    current_user: CurrentUser,
+    session: DbSession,
+    task_status: TaskStatus | None = Query(default=None, alias="status"),
+    priority: TaskPriority | None = Query(default=None),
+    assignee_id: int | None = Query(default=None),
+    label_id: int | None = Query(default=None),
+    q: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=300, ge=1, le=1000),
+) -> list[TaskRead]:
+    get_project_for_user(session, project_id, current_user)
+
+    statement = select(Task).where(Task.project_id == project_id)
+    if task_status is not None:
+        statement = statement.where(Task.status == task_status)
+    if priority is not None:
+        statement = statement.where(Task.priority == priority)
+    if assignee_id is not None:
+        statement = statement.where(Task.assignee_id == assignee_id)
+    if label_id is not None:
+        statement = statement.where(
+            Task.id.in_(select(TaskLabelLink.task_id).where(TaskLabelLink.label_id == label_id))
+        )
+    if q:
+        pattern = f"%{q.strip().lower()}%"
+        statement = statement.where(or_(Task.title.ilike(pattern), Task.description.ilike(pattern)))
+
+    tasks = session.exec(statement.order_by(Task.position, Task.id).limit(limit)).all()
+    return [task_to_read(session, task) for task in tasks]
+
+
+@router.post(
+    "/projects/{project_id}/tasks",
+    response_model=TaskRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_task(
+    project_id: int, payload: TaskCreate, current_user: CurrentUser, session: DbSession
+) -> TaskRead:
+    project = get_project_for_user(session, project_id, current_user, Role.MEMBER)
+    _ensure_assignee(session, project, payload.assignee_id)
+    labels = _resolve_labels(session, project_id, payload.label_ids)
+
+    task = Task(
+        project_id=project_id,
+        title=payload.title,
+        description=payload.description.strip(),
+        status=payload.status,
+        priority=payload.priority,
+        assignee_id=payload.assignee_id,
+        created_by_id=current_user.id or 0,
+        due_date=payload.due_date,
+        estimate_hours=payload.estimate_hours,
+        position=_next_position(session, project_id, payload.status),
+        completed_at=utcnow() if payload.status == TaskStatus.DONE else None,
+        labels=labels,
+    )
+    session.add(task)
+    session.commit()
+    session.refresh(task)
+
+    log_activity(
+        session,
+        project_id=project_id,
+        actor=current_user,
+        action="task.created",
+        message=f'{current_user.full_name} "{task.title}" görevini oluşturdu',
+        entity_type="task",
+        entity_id=task.id,
+    )
+    session.commit()
+    return task_to_read(session, task)
+
+
+@router.get("/tasks/{task_id}", response_model=TaskRead)
+def get_task(task_id: int, current_user: CurrentUser, session: DbSession) -> TaskRead:
+    task, _ = get_task_for_user(session, task_id, current_user)
+    return task_to_read(session, task)
+
+
+@router.patch("/tasks/{task_id}", response_model=TaskRead)
+def update_task(
+    task_id: int, payload: TaskUpdate, current_user: CurrentUser, session: DbSession
+) -> TaskRead:
+    task, project = get_task_for_user(session, task_id, current_user, Role.MEMBER)
+    data = payload.model_dump(exclude_unset=True)
+    old_status = task.status
+    old_assignee = task.assignee_id
+
+    if "assignee_id" in data:
+        _ensure_assignee(session, project, data["assignee_id"])
+    if "label_ids" in data and data["label_ids"] is not None:
+        task.labels = _resolve_labels(session, task.project_id, data.pop("label_ids"))
+    else:
+        data.pop("label_ids", None)
+
+    for field, value in data.items():
+        if field == "title" and isinstance(value, str):
+            value = value.strip()
+        if field == "description" and isinstance(value, str):
+            value = value.strip()
+        setattr(task, field, value)
+
+    if "status" in data and data["status"] != old_status:
+        task.completed_at = utcnow() if task.status == TaskStatus.DONE else None
+        task.position = _next_position(session, task.project_id, task.status)
+        session.add(task)
+        session.flush()
+        _reorder(session, task.project_id, old_status)
+        _reorder(session, task.project_id, task.status)
+
+    task.updated_at = utcnow()
+    session.add(task)
+
+    if "status" in data and data["status"] != old_status:
+        log_activity(
+            session,
+            project_id=task.project_id,
+            actor=current_user,
+            action="task.status_changed",
+            message=(
+                f'{current_user.full_name} "{task.title}" görevini '
+                f"{STATUS_LABELS[old_status]} → {STATUS_LABELS[task.status]} olarak taşıdı"
+            ),
+            entity_type="task",
+            entity_id=task.id,
+        )
+    if "assignee_id" in data and data["assignee_id"] != old_assignee:
+        log_activity(
+            session,
+            project_id=task.project_id,
+            actor=current_user,
+            action="task.assigned",
+            message=f'{current_user.full_name} "{task.title}" görevinin atamasını güncelledi',
+            entity_type="task",
+            entity_id=task.id,
+        )
+
+    session.commit()
+    session.refresh(task)
+    return task_to_read(session, task)
+
+
+@router.patch("/tasks/{task_id}/move", response_model=TaskRead)
+def move_task(
+    task_id: int, payload: TaskMove, current_user: CurrentUser, session: DbSession
+) -> TaskRead:
+    task, _ = get_task_for_user(session, task_id, current_user, Role.MEMBER)
+    source_status = task.status
+
+    # Hedef kolondaki sıraya yerleştir.
+    siblings = [
+        item
+        for item in session.exec(
+            select(Task)
+            .where(Task.project_id == task.project_id, Task.status == payload.status)
+            .order_by(Task.position, Task.id)
+        ).all()
+        if item.id != task.id
+    ]
+    index = min(payload.position, len(siblings))
+    siblings.insert(index, task)
+    for position, item in enumerate(siblings):
+        item.position = position
+        item.status = payload.status
+        if item.id == task.id and source_status != payload.status:
+            item.completed_at = utcnow() if payload.status == TaskStatus.DONE else None
+        session.add(item)
+
+    if source_status != payload.status:
+        session.flush()
+        _reorder(session, task.project_id, source_status)
+        log_activity(
+            session,
+            project_id=task.project_id,
+            actor=current_user,
+            action="task.status_changed",
+            message=(
+                f'{current_user.full_name} "{task.title}" görevini '
+                f"{STATUS_LABELS[source_status]} → {STATUS_LABELS[payload.status]} olarak taşıdı"
+            ),
+            entity_type="task",
+            entity_id=task.id,
+        )
+
+    task.updated_at = utcnow()
+    session.add(task)
+    session.commit()
+    session.refresh(task)
+    return task_to_read(session, task)
+
+
+@router.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_task(task_id: int, current_user: CurrentUser, session: DbSession) -> None:
+    task, _ = get_task_for_user(session, task_id, current_user, Role.MEMBER)
+    title = task.title
+    project_id = task.project_id
+    from app.models.comment import Comment
+
+    comments = session.exec(select(Comment).where(Comment.task_id == task_id)).all()
+    for comment in comments:
+        session.delete(comment)
+    session.execute(delete(TaskLabelLink).where(TaskLabelLink.task_id == task_id))
+    session.delete(task)
+
+    log_activity(
+        session,
+        project_id=project_id,
+        actor=current_user,
+        action="task.deleted",
+        message=f'{current_user.full_name} "{title}" görevini sildi',
+        entity_type="task",
+        entity_id=task_id,
+    )
+    session.commit()

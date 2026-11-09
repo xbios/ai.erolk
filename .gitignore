@@ -1,0 +1,25 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.test-artifacts/
+*.db
+*.db-journal
+backend/.env
+
+# --- Node ---
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# --- Araçlar ---
+.cache/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- DSH ---
+.codebase-memory/
+pytest-cache-files-*/

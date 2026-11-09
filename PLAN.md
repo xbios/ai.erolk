@@ -1,0 +1,254 @@
+# DevTrack — Proje Takip, Geliştirme ve İzleme Platformu
+
+Bu doküman projenin **planlama fazının** çıktısıdır: kapsam, teknoloji seçimleri, mimari,
+veri modeli, API yüzeyi ve yol haritası. Uygulama bu plana göre kurulmuştur.
+
+- Sürüm: 0.1.0 (MVP iskeleti)
+- Durum: Faz 1 tamamlandı, Faz 2 için hazır
+
+---
+
+## 1. Vizyon
+
+Küçük ve orta ölçekli yazılım ekiplerinin **aynı yerden** proje, görev, ekip ve servis sağlığını
+yönetebildiği hafif bir platform. Jira/Linear'ın karmaşıklığı ile "sadece bir todo listesi"
+arasındaki boşluğu doldurur: görev panosu + aktivite akışı + servis izleme tek arayüzde.
+
+Tasarım ilkeleri:
+
+1. **Tek komutla ayağa kalkar** — harici altyapı zorunluluğu yok (SQLite varsayılan).
+2. **API-first** — tüm işlevler REST üzerinden erişilebilir, OpenAPI şeması otomatik üretilir.
+3. **Okunabilir kod** — katmanlar net, iş mantığı router içinde dağılmaz.
+4. **Gerçek ürüne evrilebilir** — PostgreSQL, Docker ve CI için hazır kapılar.
+
+---
+
+## 2. MVP Kapsamı
+
+| Modül | Kapsam | Faz |
+|---|---|---|
+| Kimlik doğrulama | Kayıt, giriş, JWT (Bearer), profil, oturum koruması | 1 ✅ |
+| Projeler | CRUD, proje anahtarı (ör. `DEVT`), durum (aktif/arşiv), üye yönetimi, roller | 1 ✅ |
+| Görevler | CRUD, 5 durumlu akış, öncelik, atama, etiket, teslim tarihi, tahmin, sıralama | 1 ✅ |
+| Pano | Sürükle-bırak Kanban, liste görünümü, filtreleme/arama | 1 ✅ |
+| İş birliği | Görev yorumları, proje aktivite akışı (denetim izi) | 1 ✅ |
+| İzleme | Servis kaydı, manuel + zamanlanmış HTTP sağlık kontrolü, gecikme/uptime geçmişi | 1 ✅ |
+| Panel | Metrik kartları, durum/öncelik dağılımı, 7 günlük tamamlama grafiği, yaklaşan teslimler | 1 ✅ |
+| Arama | Proje içi görev araması (başlık/açıklama) | 1 ✅ |
+| Bildirim | E-posta/in-app bildirim, mention | 2 |
+| Sprint | Sprint/milestone, burndown, kapasite | 2 |
+| Zaman takibi | Süre kaydı, Timesheet | 2 |
+| Dosya eki | Görev ekleri, S3 uyumlu depolama | 2 |
+| İzleme+ | Uptime SLA, çoklu bölge, alarm kuralları, webhook | 3 |
+| Raporlama | Dışa aktarma (CSV/PDF), ekip performansı | 3 |
+
+---
+
+## 3. Teknoloji Seçimleri
+
+### Backend
+
+| Katman | Seçim | Gerekçe |
+|---|---|---|
+| Dil | Python 3.12 | Ekosistem, tip ipuçları, `uv` ile hızlı kurulum |
+| Framework | FastAPI | Async, Pydantic v2 doğrulaması, otomatik OpenAPI/Swagger |
+| ORM | SQLModel (SQLAlchemy 2 + Pydantic) | Tek model tanımı, tip güvenli sorgular |
+| Veritabanı | SQLite (varsayılan) / PostgreSQL (üretim) | Sıfır kurulumla başlangıç, tek `DATABASE_URL` ile geçiş |
+| Kimlik | JWT (PyJWT) + Argon2 (`pwdlib`) | Standart, stateless, parola için modern hash |
+| HTTP istemci | httpx | İzleme kontrolleri ve testler için tek araç |
+| Ayarlar | pydantic-settings + `.env` | Ortam bazlı yapılandırma |
+| Test | pytest + FastAPI TestClient | Hızlı, ek servis gerektirmez |
+| Lint | Ruff | Tek araç, hızlı |
+
+### Frontend
+
+| Katman | Seçim | Gerekçe |
+|---|---|---|
+| Build | Vite 7 | Anında HMR, sade yapılandırma |
+| UI | React 19 + TypeScript | Bileşen modeli, tip güvenliği |
+| Stil | Tailwind CSS v4 | Tasarım token'ları CSS'te, ayrı config gerekmez |
+| Yönlendirme | React Router 7 | Standart, iç içe layout desteği |
+| Veri | TanStack Query 5 | Cache, yeniden deneme, invalidasyon |
+| Form | react-hook-form + Zod | Doğrulama ve hata yönetimi |
+| Grafik | Recharts | Dashboard metrikleri |
+| İkon | lucide-react | Tutarlı, hafif |
+| Bildirim | sonner | Toast deneyimi |
+
+### Altyapı
+
+- **uv** (Python bağımlılık/venv), **npm** (frontend), **concurrently** (tek komutla dev).
+- Docker Compose: yalnızca PostgreSQL için opsiyonel profil (üretim konteynerleştirmesi Faz 3).
+- CI önerisi: GitHub Actions → `ruff` + `pytest` + `tsc --noEmit` + `vite build` (Faz 2).
+
+---
+
+## 4. Mimari
+
+```
+┌────────────────────────┐        HTTP/JSON        ┌───────────────────────────┐
+│  React SPA (Vite)      │ ──────────────────────► │  FastAPI                  │
+│  - TanStack Query      │  /api/* (Bearer JWT)    │  - routers (HTTP)         │
+│  - Auth context        │ ◄────────────────────── │  - services (iş kuralı)   │
+│  - Tailwind UI         │                         │  - models (SQLModel)      │
+└────────────────────────┘                         └────────────┬──────────────┘
+                                                                │
+                                                   ┌────────────▼────────────┐
+                                                   │ SQLite / PostgreSQL     │
+                                                   └─────────────────────────┘
+                                                                ▲
+                                              ┌─────────────────┴──────────────┐
+                                              │ Zamanlayıcı (asyncio)          │
+                                              │ servis sağlık kontrolleri      │
+                                              └────────────────────────────────┘
+```
+
+Katmanlar:
+
+- `app/api/routes/*` — yalnızca HTTP: doğrulama, yetki, yanıt şeması.
+- `app/services/*` — aktivite kaydı, izleme döngüsü, seed.
+- `app/models/*` — tablolar; `app/schemas/*` — API sözleşmesi.
+- Yetkilendirme tek noktada: `get_project_for_user(..., min_role)`.
+
+Geliştirmede iki süreç:
+
+- `:8000` FastAPI (Swagger: `/api/docs`)
+- `:5173` Vite ( `/api` isteklerini 8000'e proxy'ler — CORS derdi yok)
+
+---
+
+## 5. Veri Modeli
+
+```
+User ──< ProjectMember >── Project ──< Task ──< Comment
+                              │         │
+                              │         └──< TaskLabel >── Label
+                              ├──< Activity
+                              └──< MonitoredService ──< ServiceCheck
+```
+
+| Tablo | Alanlar (özet) |
+|---|---|
+| `user` | email (unique), full_name, hashed_password, is_active |
+| `project` | key (unique, 2-10 karakter), name, description, status, owner_id |
+| `projectmember` | project_id + user_id (unique), role: owner/admin/member/viewer |
+| `task` | title, description, status, priority, assignee_id, created_by_id, due_date, estimate_hours, position, completed_at |
+| `label` / `tasklabel` | proje bazlı etiket, görev-etiket bağlantısı |
+| `comment` | task_id, author_id, body |
+| `activity` | project_id, actor_id, action (`task.created`…), message, entity |
+| `monitoredservice` | name, url, method, expected_status, interval_seconds, last_status, last_latency_ms |
+| `servicecheck` | service_id, status_code, latency_ms, ok, error, checked_at |
+
+Durumlar:
+
+- Görev: `backlog → todo → in_progress → in_review → done`
+- Öncelik: `low | medium | high | urgent`
+- Servis: `up | down | degraded | unknown`
+- Rol hiyerarşisi: `viewer < member < admin < owner`
+
+---
+
+## 6. API Yüzeyi
+
+Tümü `/api` altında; şema `/api/openapi.json`, doküman `/api/docs`.
+
+| Grup | Endpoint'ler |
+|---|---|
+| Sağlık | `GET /health` |
+| Kimlik | `POST /auth/register`, `POST /auth/login`, `GET /auth/me` |
+| Kullanıcılar | `GET /users` |
+| Projeler | `GET/POST /projects`, `GET/PATCH/DELETE /projects/{id}` |
+| Üyeler | `GET /projects/{id}/members`, `POST /projects/{id}/members`, `PATCH/DELETE /projects/{id}/members/{user_id}` |
+| Etiketler | `GET/POST /projects/{id}/labels` |
+| Görevler | `GET/POST /projects/{id}/tasks`, `GET/PATCH/DELETE /tasks/{id}`, `PATCH /tasks/{id}/move` |
+| Yorumlar | `GET/POST /tasks/{id}/comments`, `DELETE /comments/{id}` |
+| Aktivite | `GET /projects/{id}/activity` |
+| İzleme | `GET/POST /projects/{id}/services`, `PATCH/DELETE /services/{id}`, `POST /services/{id}/check`, `GET /services/{id}/checks`, `GET /services` |
+| Panel | `GET /dashboard/overview?project_id=` |
+
+Kimlik doğrulama: `Authorization: Bearer <token>` (12 saat).
+
+---
+
+## 7. Klasör Yapısı
+
+```
+ai.erolk/
+├─ backend/
+│  ├─ app/
+│  │  ├─ api/routes/      # auth, projects, tasks, comments, services, dashboard…
+│  │  ├─ core/            # config, security
+│  │  ├─ db/              # engine, session, seed
+│  │  ├─ models/          # SQLModel tabloları
+│  │  ├─ schemas/         # Pydantic sözleşmeleri
+│  │  ├─ services/        # activity, monitoring
+│  │  └─ main.py
+│  ├─ tests/
+│  └─ pyproject.toml
+├─ frontend/
+│  └─ src/
+│     ├─ api/             # fetch istemcisi + uç nokta fonksiyonları
+│     ├─ components/      # ui/ (primitifler) + alan bileşenleri
+│     ├─ pages/
+│     └─ lib/             # auth, query, utils, tipler
+├─ PLAN.md
+└─ README.md
+```
+
+---
+
+## 8. Yol Haritası
+
+**Faz 0 — Planlama (bu doküman).** Kapsam, teknoloji, veri modeli.
+
+**Faz 1 — MVP iskeleti (tamamlandı).**
+Auth + proje/görev/yorum/etiket, Kanban + liste, aktivite akışı, servis izleme,
+metrik paneli, seed demo veri, API testleri, üretim build'i.
+
+**Faz 2 — Ürünleşme.**
+Sprint/milestone + burndown · zaman takibi · dosya eki · in-app bildirim · arama komutu (⌘K) ·
+Alembic migration'ları · rol bazlı ince yetkiler · sayfalama · N+1 sorgu optimizasyonu · CI.
+
+**Faz 3 — Ölçek ve operasyon.**
+PostgreSQL + Redis · arka plan iş kuyruğu (Celery/ARQ) · uptime SLA + alarm/webhook ·
+denetim dışa aktarma · çok kiracılı yapı · gözlemlenebilirlik (OpenTelemetry).
+
+---
+
+## 9. Kararlar ve Ödünleşimler
+
+| Karar | Ödünleşim | Faz 2 notu |
+|---|---|---|
+| JWT `localStorage`'da | Basit; XSS'e karşı httpOnly cookie kadar güçlü değil | Refresh token + httpOnly cookie |
+| `create_all` ile şema | Hızlı başlangıç; geri alınabilir migration yok | Alembic'e geçiş |
+| Senkron SQLModel | Yeterli trafik için basit; async I/O yok | Gerekirse `AsyncSession` |
+| Görev listesi N+1 sorgu | Küçük veri setinde yeterli, kod okunabilir | `selectinload` optimizasyonu |
+| Zamanlayıcı uygulama içinde | Ek servis yok; tek instance varsayımı | ARQ/Celery worker |
+| Demo seed varsayılan açık | İlk deneyim hızlı | `SEED_DEMO_DATA=false` |
+| Etiketler proje bazlı | Basit ve yeterli | Global etiket havuzu |
+
+---
+
+## 10. Çalıştırma ve Doğrulama
+
+```powershell
+# Bağımlılıklar
+npm install
+npm run install:all
+
+# Geliştirme (API + web birlikte)
+npm run dev
+#   API  : http://localhost:8000/api/docs
+#   Web  : http://localhost:5173
+
+# Test ve build
+npm test
+npm run build
+```
+
+Kabul kriterleri (Faz 1):
+
+- [x] Demo kullanıcı ile giriş yapılabiliyor, korumalı sayfalar yetkisiz erişimde login'e atıyor.
+- [x] Proje oluşturuluyor; üye ekleniyor; görev oluşturulup panoda taşınabiliyor.
+- [x] Görev detayında yorum yazılabiliyor, aktivite akışına düşüyor.
+- [x] Servis ekleniyor, "şimdi kontrol et" sağlık sonucu üretiyor, panelde özetleniyor.
+- [x] `pytest` yeşil, `vite build` hatasız.
