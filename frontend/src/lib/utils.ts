@@ -2,7 +2,15 @@ import { clsx, type ClassValue } from "clsx";
 import { format, formatDistanceToNowStrict } from "date-fns";
 import { tr } from "date-fns/locale";
 import { twMerge } from "tailwind-merge";
-import type { Role, ServiceStatus, TaskPriority, TaskStatus } from "./types";
+import type {
+  LinkKind,
+  ReleaseEnvironment,
+  ReleaseStatus,
+  Role,
+  ServiceStatus,
+  TaskPriority,
+  TaskStatus,
+} from "./types";
 
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
@@ -132,6 +140,32 @@ export const ROLE_META: Record<Role, string> = {
   admin: "Yönetici",
   member: "Üye",
   viewer: "İzleyici",
+};
+
+export const LINK_KIND_META: Record<LinkKind, string> = {
+  repo: "Depo",
+  deploy: "Yayın / ortam",
+  docs: "Doküman",
+  design: "Tasarım",
+  ci: "CI / pipeline",
+  other: "Diğer",
+};
+
+export const RELEASE_ENV_META: Record<
+  ReleaseEnvironment,
+  { label: string; badge: string }
+> = {
+  development: { label: "Geliştirme", badge: "bg-slate-100 text-slate-600 ring-slate-200" },
+  staging: { label: "Staging", badge: "bg-amber-50 text-amber-700 ring-amber-200" },
+  production: { label: "Production", badge: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+  other: { label: "Diğer", badge: "bg-slate-100 text-slate-600 ring-slate-200" },
+};
+
+export const RELEASE_STATUS_META: Record<ReleaseStatus, { label: string; badge: string }> = {
+  planned: { label: "Planlandı", badge: "bg-slate-100 text-slate-600 ring-slate-200" },
+  deployed: { label: "Yayında", badge: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+  failed: { label: "Başarısız", badge: "bg-rose-50 text-rose-700 ring-rose-200" },
+  rolled_back: { label: "Geri alındı", badge: "bg-amber-50 text-amber-700 ring-amber-200" },
 };
 
 const AVATAR_COLORS = [

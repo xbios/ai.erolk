@@ -12,6 +12,16 @@ React + TypeScript arayüz, FastAPI + SQLModel API, tek komutla ayağa kalkan bi
 - **Liste görünümü** — sunucu tarafı arama, durum ve öncelik filtreleri.
 - **Görev detayı** — yorumlar, satır içi durum/öncelik/atama düzenleme, aktivite akışı.
 - **Proje yönetimi** — proje anahtarı, ekip üyeleri ve roller (`owner / admin / member / viewer`).
+- **Proje genel bakışı** — "benim işlerim", gecikenler, yaklaşan teslimler, servis sağlığı ve son
+  hareketler tek ekranda; proje açıldığında varsayılan sekme.
+- **Bağlantılar ve notlar** — depo/staging/doküman bağlantıları tek tıkla; Markdown destekli proje
+  notları (kurulum, mimari kararlar) proje hafızası olarak saklanır.
+- **Yol haritası** — teslim tarihli milestone'lar, otomatik ilerleme ve burndown grafiği.
+- **Sürüm kaydı** — ortam (development/staging/production), durum, commit ve notlarla deploy geçmişi.
+- **Bağımlılıklar** — görevler arası "engel" zinciri, panoda kilit göstergesi ve döngü koruması.
+- **Checklist ve süre takibi** — görev içi alt adımlar, tahmini/gerçekleşen saat ve zaman kayıtları.
+- **Komut paleti** — `Ctrl/⌘ K` ile proje, görev ve sayfa araması; görevden doğrudan detaya gitme.
+- **Bildirimler** — bahsetme (`@Ad Soyad`), görev ataması ve yorum bildirimleri; okundu işaretleme.
 - **Servis izleme** — HTTP sağlık kontrolleri, gecikme, 24 saatlik uptime, manuel + zamanlanmış kontrol.
 - **Panel** — açık görevler, tamamlanma oranı, geciken işler, haftalık akış grafiği, durum dağılımı.
 - **Kimlik doğrulama** — JWT (Bearer) + Argon2 parola hash'leme, korumalı rotalar.
@@ -92,13 +102,13 @@ Backend'e özel komutlar `backend/` içinde `uv run ...` ile çalıştırılır.
 │  │  ├─ schemas/        # API sözleşmeleri
 │  │  ├─ services/       # aktivite, izleme döngüsü, serileştirme
 │  │  └─ main.py
-│  ├─ tests/             # 16 API testi
+│  ├─ tests/             # 30 API testi
 │  └─ pyproject.toml
 ├─ frontend/
 │  └─ src/
 │     ├─ api/            # fetch istemcisi ve uç noktalar (lib/api.ts)
 │     ├─ components/     # tasarım sistemi + alan bileşenleri
-│     ├─ features/       # proje sekmeleri (pano, liste, izleme, ekip...)
+│     ├─ features/       # proje sekmeleri (genel bakış, pano, liste, notlar, izleme...)
 │     ├─ lib/            # auth, query, tipler, yardımcılar
 │     └─ pages/          # giriş, panel, projeler, proje, izleme, ayarlar
 ├─ docs/screenshots/
@@ -116,8 +126,16 @@ Tüm uç noktalar `/api` altında; şema `/api/openapi.json`.
 | Projeler | `GET/POST /projects`, `GET/PATCH/DELETE /projects/{id}` |
 | Üyeler | `GET/POST /projects/{id}/members`, `PATCH/DELETE /projects/{id}/members/{user_id}` |
 | Görevler | `GET/POST /projects/{id}/tasks`, `GET/PATCH/DELETE /tasks/{id}`, `PATCH /tasks/{id}/move` |
+| Bağımlılık | `POST /tasks/{id}/dependencies`, `DELETE /tasks/{id}/dependencies/{blocker_id}` |
+| Checklist | `POST /tasks/{id}/checklist`, `PATCH/DELETE /tasks/{id}/checklist/{item_id}` |
+| Süre | `GET/POST /tasks/{id}/time`, `DELETE /tasks/{id}/time/{entry_id}` |
+| Bildirimler | `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all` |
+| Yol haritası | `GET/POST /projects/{id}/milestones`, `PATCH/DELETE /projects/{id}/milestones/{milestone_id}` |
+| Sürümler | `GET/POST /projects/{id}/releases`, `PATCH/DELETE /projects/{id}/releases/{release_id}` |
 | Yorumlar | `GET/POST /tasks/{id}/comments`, `DELETE /comments/{id}` |
 | Aktivite | `GET /projects/{id}/activity` |
+| Bağlantılar | `GET/POST /projects/{id}/links`, `PATCH/DELETE /projects/{id}/links/{link_id}` |
+| Notlar | `GET/POST /projects/{id}/notes`, `PATCH/DELETE /projects/{id}/notes/{note_id}` |
 | İzleme | `GET/POST /projects/{id}/services`, `PATCH/DELETE /services/{id}`, `POST /services/{id}/check` |
 | Panel | `GET /dashboard/overview?project_id=` |
 
@@ -153,13 +171,18 @@ npm test
 ```
 
 Kapsam: kayıt/giriş, yetki kontrolü (izleyici/üye olmayan), proje ve üye yönetimi,
-görev yaşam döngüsü, pano sıralaması, yorumlar, etiketler, servis kontrolü ve panel metrikleri.
+görev yaşam döngüsü, pano sıralaması, yorumlar, etiketler, servis kontrolü, panel metrikleri,
+proje bağlantıları ve notları (yazar/yönetici düzenleme yetkileri), milestone ilerlemesi,
+sürüm kayıtları, görev bağımlılığı (döngü koruması dahil), checklist ve zaman kaydı,
+bildirimler (bahsetme/atama) ve okundu akışı.
 Testler ayrı bir SQLite dosyası (`.test-artifacts/`) kullanır; `seed` ve izleme döngüsü kapalıdır.
 
 ## Notlar
 
 - Zaman damgaları UTC'dir; arayüz `lib/utils.ts` içindeki `parseApiDate` ile yerel saate çevirir.
-- Şema oluşturma `SQLModel.metadata.create_all` ile yapılır. Faz 2'de Alembic'e geçilecek.
+- Şema oluşturma `SQLModel.metadata.create_all` ile yapılır; var olan veritabanlarına eklenen
+  kolonlar `db/migrations.py` içindeki tek seferlik `ALTER TABLE` adımıyla tamamlanır. Faz 2'de
+  Alembic'e geçilecek.
 - JWT `localStorage`'da tutulur; üretim öncesi httpOnly cookie + refresh token önerilir.
 - Zamanlanmış izleme döngüsü uygulama süreci içinde çalışır (tek instance varsayımı).
 - Servis izleme kullanıcı tarafından girilen adreslere istek atar; üretimde SSRF koruması eklenmeli.

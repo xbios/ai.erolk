@@ -7,9 +7,13 @@ from app.api.deps import CurrentUser, DbSession, get_project_for_user
 from app.core.security import utcnow
 from app.models.activity import Activity
 from app.models.comment import Comment
+from app.models.notification import Notification
+from app.models.planning import Milestone, Release, TaskDependency
 from app.models.project import Project, ProjectMember, ProjectStatus, Role
+from app.models.project_context import ProjectLink, ProjectNote
 from app.models.service import MonitoredService, ServiceCheck
 from app.models.task import Label, Task, TaskLabelLink
+from app.models.tracking import TaskChecklistItem, TimeEntry
 from app.models.user import User
 from app.schemas.comment import ActivityRead
 from app.schemas.project import (
@@ -134,6 +138,20 @@ def delete_project(project_id: int, current_user: CurrentUser, session: DbSessio
     if task_ids:
         session.execute(delete(Comment).where(Comment.task_id.in_(task_ids)))  # type: ignore[arg-type]
         session.execute(delete(TaskLabelLink).where(TaskLabelLink.task_id.in_(task_ids)))  # type: ignore[arg-type]
+        session.execute(
+            delete(TaskChecklistItem).where(TaskChecklistItem.task_id.in_(task_ids))  # type: ignore[arg-type]
+        )
+        session.execute(
+            delete(TimeEntry).where(TimeEntry.task_id.in_(task_ids))  # type: ignore[arg-type]
+        )
+        session.execute(
+            delete(TaskDependency).where(
+                or_(
+                    TaskDependency.task_id.in_(task_ids),  # type: ignore[arg-type]
+                    TaskDependency.blocked_by_task_id.in_(task_ids),  # type: ignore[arg-type]
+                )
+            )
+        )
     service_ids = session.exec(
         select(MonitoredService.id).where(MonitoredService.project_id == project_id)
     ).all()
@@ -144,6 +162,11 @@ def delete_project(project_id: int, current_user: CurrentUser, session: DbSessio
     session.execute(delete(Label).where(Label.project_id == project_id))  # type: ignore[arg-type]
     session.execute(delete(MonitoredService).where(MonitoredService.project_id == project_id))  # type: ignore[arg-type]
     session.execute(delete(Activity).where(Activity.project_id == project_id))  # type: ignore[arg-type]
+    session.execute(delete(ProjectLink).where(ProjectLink.project_id == project_id))  # type: ignore[arg-type]
+    session.execute(delete(ProjectNote).where(ProjectNote.project_id == project_id))  # type: ignore[arg-type]
+    session.execute(delete(Milestone).where(Milestone.project_id == project_id))  # type: ignore[arg-type]
+    session.execute(delete(Release).where(Release.project_id == project_id))  # type: ignore[arg-type]
+    session.execute(delete(Notification).where(Notification.project_id == project_id))  # type: ignore[arg-type]
     session.execute(delete(ProjectMember).where(ProjectMember.project_id == project_id))  # type: ignore[arg-type]
     session.delete(project)
     session.commit()

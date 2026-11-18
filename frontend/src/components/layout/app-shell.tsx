@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   Activity,
@@ -7,12 +7,15 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Search,
   Settings,
   X,
 } from "lucide-react";
 import { useAuth } from "../../lib/auth";
 import { cn } from "../../lib/utils";
 import { Avatar } from "../ui/misc";
+import { CommandPalette } from "../command-palette";
+import { NotificationBell } from "../notification-bell";
 
 const NAV_ITEMS = [
   { to: "/dashboard", label: "Panel", icon: LayoutDashboard },
@@ -92,9 +95,25 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
 export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const location = useLocation();
 
   const current = NAV_ITEMS.find((item) => location.pathname.startsWith(item.to));
+  const shortcut = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl K";
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+      } else if (event.key === "Escape") {
+        setPaletteOpen(false);
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -135,8 +154,31 @@ export function AppShell() {
             <span className="truncate font-medium text-slate-700">{current?.label ?? "Panel"}</span>
           </div>
 
-          <div className="ml-auto flex items-center gap-3">
-            <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200 sm:inline-flex">
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-500 shadow-sm transition-colors hover:border-slate-300 hover:text-slate-700 sm:flex"
+              title="Komut paleti"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span>Ara</span>
+              <kbd className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 text-[10px] font-medium text-slate-400">
+                {shortcut}
+              </kbd>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:hidden"
+              aria-label="Ara"
+            >
+              <Search className="h-5 w-5" />
+            </button>
+
+            <NotificationBell />
+
+            <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200 md:inline-flex">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
               API bağlı
             </span>
@@ -147,6 +189,8 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
   );
 }

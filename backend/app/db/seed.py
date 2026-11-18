@@ -12,15 +12,65 @@ from app.core.security import hash_password, utcnow
 from app.db.session import engine
 from app.models.activity import Activity
 from app.models.comment import Comment
+from app.models.notification import Notification, NotificationType
+from app.models.planning import (
+    Milestone,
+    Release,
+    ReleaseEnvironment,
+    ReleaseStatus,
+    TaskDependency,
+)
 from app.models.project import Project, ProjectMember, Role
+from app.models.project_context import LinkKind, ProjectLink, ProjectNote
 from app.models.service import MonitoredService
 from app.models.task import Label, Task, TaskPriority, TaskStatus
+from app.models.tracking import TaskChecklistItem, TimeEntry
 from app.models.user import User
 
 logger = logging.getLogger("devtrack.seed")
 
 DEMO_EMAIL = "demo@devtrack.dev"
 DEMO_PASSWORD = "demo1234"
+
+SETUP_NOTE = """# Geliştirme kurulumu
+
+## Gereksinimler
+- Node.js 20+
+- Python 3.12 ve `uv`
+
+## Çalıştırma
+```powershell
+npm install
+npm run install:all
+npm run dev
+```
+
+- Arayüz: http://localhost:5173
+- API dokümanı: http://localhost:8000/api/docs
+
+## Ortam değişkenleri
+`backend/.env.example` dosyasını kopyalayın. Varsayılanlar SQLite ile çalışır,
+PostgreSQL için `DATABASE_URL` değerini değiştirmek yeterli.
+
+## Testler
+`npm test` backend testlerini, `npm run lint` Ruff + TypeScript kontrolünü çalıştırır.
+"""
+
+ARCHITECTURE_NOTE = """# Mimari kararlar
+
+## Neden SQLModel?
+Tek model tanımıyla hem tablo hem API sözleşmesi üretiliyor; küçük ekipte
+şema tekrarını önlüyor.
+
+## Neden servis izleme uygulama içinde?
+İlk sürümde ayrı bir worker ve kuyruk maliyetine girmemek için asyncio döngüsü
+kullanılıyor. Ölçek gerekirse ARQ/Celery'ye taşınacak.
+
+## Bilinen ödünleşimler
+- JWT `localStorage` içinde; üretimde httpOnly cookie + refresh token gerekli.
+- Şema `create_all` ile kuruluyor; Faz 2'de Alembic'e geçilecek.
+- Görev listesinde N+1 sorgu var; veri büyüdüğünde `selectinload` eklenecek.
+"""
 
 
 def seed_demo_data() -> None:
@@ -82,6 +132,35 @@ def seed_demo_data() -> None:
             ]
         )
 
+        core = Milestone(
+            project_id=platform.id or 0,
+            title="v1.0 çekirdek",
+            description="İlk sürüm için gerekli görev panosu, izleme ve iş birliği akışları.",
+            due_date=(now + timedelta(days=14)).date(),
+            created_at=now - timedelta(days=20),
+            updated_at=now - timedelta(days=3),
+        )
+        polish = Milestone(
+            project_id=platform.id or 0,
+            title="v1.1 iyileştirmeler",
+            description="Arama, erişilebilirlik ve performans iyileştirmeleri.",
+            due_date=(now + timedelta(days=35)).date(),
+            created_at=now - timedelta(days=10),
+            updated_at=now - timedelta(days=1),
+        )
+        mobile_launch = Milestone(
+            project_id=mobile.id or 0,
+            title="Mağaza sürümü",
+            description="İlk mağaza yayını için kalan akışlar.",
+            due_date=(now + timedelta(days=21)).date(),
+            created_at=now - timedelta(days=15),
+            updated_at=now - timedelta(hours=4),
+        )
+        session.add_all([core, polish, mobile_launch])
+        session.commit()
+        for milestone in (core, polish, mobile_launch):
+            session.refresh(milestone)
+
         labels = {
             "bug": Label(project_id=platform.id or 0, name="hata", color="#ef4444"),
             "feature": Label(project_id=platform.id or 0, name="özellik", color="#6366f1"),
@@ -92,6 +171,56 @@ def seed_demo_data() -> None:
         session.commit()
         for label in labels.values():
             session.refresh(label)
+
+        session.add_all(
+            [
+                ProjectLink(
+                    project_id=platform.id or 0,
+                    label="Depo (GitHub)",
+                    url="https://github.com/erolk/devtrack",
+                    kind=LinkKind.REPO,
+                ),
+                ProjectLink(
+                    project_id=platform.id or 0,
+                    label="Staging",
+                    url="https://staging.devtrack.dev",
+                    kind=LinkKind.DEPLOY,
+                ),
+                ProjectLink(
+                    project_id=platform.id or 0,
+                    label="API dokümanı",
+                    url="http://localhost:8000/api/docs",
+                    kind=LinkKind.DOCS,
+                ),
+                ProjectLink(
+                    project_id=mobile.id or 0,
+                    label="Tasarım dosyası",
+                    url="https://www.figma.com/file/devtrack-mobil",
+                    kind=LinkKind.DESIGN,
+                ),
+            ]
+        )
+
+        session.add_all(
+            [
+                ProjectNote(
+                    project_id=platform.id or 0,
+                    title="Geliştirme kurulumu",
+                    body=SETUP_NOTE,
+                    author_id=owner.id or 0,
+                    created_at=now - timedelta(days=12),
+                    updated_at=now - timedelta(days=2),
+                ),
+                ProjectNote(
+                    project_id=platform.id or 0,
+                    title="Mimari kararlar",
+                    body=ARCHITECTURE_NOTE,
+                    author_id=backend_dev.id or 0,
+                    created_at=now - timedelta(days=8),
+                    updated_at=now - timedelta(hours=6),
+                ),
+            ]
+        )
 
         task_specs = [
             # (başlık, durum, öncelik, atanan, gün önce, teslim, etiket anahtarları)
@@ -198,6 +327,7 @@ def seed_demo_data() -> None:
                 status=status,
                 priority=priority,
                 assignee_id=assignee.id if assignee else None,
+                milestone_id=core.id if index < 5 else polish.id,
                 created_by_id=owner.id or 0,
                 due_date=(now + timedelta(days=due_in)).date() if due_in is not None else None,
                 estimate_hours=float(2 + index % 5),
@@ -224,6 +354,7 @@ def seed_demo_data() -> None:
                     status=status,
                     priority=priority,
                     assignee_id=assignee.id if assignee else None,
+                    milestone_id=mobile_launch.id,
                     created_by_id=owner.id or 0,
                     estimate_hours=3.0,
                     position=index,
@@ -234,6 +365,66 @@ def seed_demo_data() -> None:
             )
 
         session.commit()
+
+        session.add_all(
+            [
+                Release(
+                    project_id=platform.id or 0,
+                    version="v0.3.0",
+                    environment=ReleaseEnvironment.PRODUCTION,
+                    status=ReleaseStatus.DEPLOYED,
+                    commit_ref="a1b2c3d",
+                    notes="Panoda sürükle-bırak ve servis izleme temel akışı.",
+                    deployed_at=now - timedelta(days=12),
+                    created_by_id=owner.id or 0,
+                    created_at=now - timedelta(days=13),
+                ),
+                Release(
+                    project_id=platform.id or 0,
+                    version="v0.4.0-rc.1",
+                    environment=ReleaseEnvironment.STAGING,
+                    status=ReleaseStatus.DEPLOYED,
+                    commit_ref="f7e8d9c",
+                    notes="Sürüm adayı: proje genel bakışı, bağlantılar ve notlar.",
+                    deployed_at=now - timedelta(hours=18),
+                    created_by_id=backend_dev.id or 0,
+                    created_at=now - timedelta(days=2),
+                ),
+                Release(
+                    project_id=platform.id or 0,
+                    version="v0.4.0",
+                    environment=ReleaseEnvironment.PRODUCTION,
+                    status=ReleaseStatus.PLANNED,
+                    notes="Genel bakış ve notlar sonrası ilk üretim sürümü.",
+                    created_by_id=owner.id or 0,
+                    created_at=now - timedelta(hours=20),
+                ),
+                Release(
+                    project_id=mobile.id or 0,
+                    version="1.0.0-beta",
+                    environment=ReleaseEnvironment.STAGING,
+                    status=ReleaseStatus.DEPLOYED,
+                    commit_ref="b9c1d2e",
+                    notes="TestFlight beta dağıtımı.",
+                    deployed_at=now - timedelta(days=4),
+                    created_by_id=designer.id or 0,
+                    created_at=now - timedelta(days=5),
+                ),
+            ]
+        )
+
+        session.add_all(
+            [
+                TaskDependency(
+                    task_id=created_tasks[6].id or 0,
+                    blocked_by_task_id=created_tasks[3].id or 0,
+                ),
+                TaskDependency(
+                    task_id=created_tasks[9].id or 0,
+                    blocked_by_task_id=created_tasks[6].id or 0,
+                ),
+            ]
+        )
 
         session.add_all(
             [
@@ -254,6 +445,74 @@ def seed_demo_data() -> None:
                     author_id=designer.id or 0,
                     body="Arama kutusunda `lower()` yerine veritabanı tarafında `ilike` kullanılıyor, test edeyim.",
                     created_at=now - timedelta(hours=8),
+                ),
+            ]
+        )
+
+        session.add_all(
+            [
+                TaskChecklistItem(
+                    task_id=created_tasks[3].id or 0,
+                    title="HTTP istemcisi ve timeout",
+                    is_done=True,
+                    position=0,
+                ),
+                TaskChecklistItem(
+                    task_id=created_tasks[3].id or 0,
+                    title="Servis başına aralık sınırı",
+                    is_done=True,
+                    position=1,
+                ),
+                TaskChecklistItem(
+                    task_id=created_tasks[3].id or 0,
+                    title="Hata durumunda tekrar deneme",
+                    is_done=False,
+                    position=2,
+                ),
+                TaskChecklistItem(
+                    task_id=created_tasks[2].id or 0,
+                    title="Yorum listesi ve form",
+                    is_done=True,
+                    position=0,
+                ),
+                TaskChecklistItem(
+                    task_id=created_tasks[2].id or 0,
+                    title="Mobil drawer davranışı",
+                    is_done=False,
+                    position=1,
+                ),
+            ]
+        )
+
+        session.add_all(
+            [
+                TimeEntry(
+                    task_id=created_tasks[3].id or 0,
+                    user_id=owner.id or 0,
+                    hours=3.5,
+                    note="Zamanlayıcı iskeleti",
+                    spent_on=(now - timedelta(days=2)).date(),
+                ),
+                TimeEntry(
+                    task_id=created_tasks[3].id or 0,
+                    user_id=backend_dev.id or 0,
+                    hours=2.0,
+                    note="Timeout ve hata yönetimi",
+                    spent_on=(now - timedelta(days=1)).date(),
+                ),
+                TimeEntry(
+                    task_id=created_tasks[4].id or 0,
+                    user_id=designer.id or 0,
+                    hours=4.0,
+                    note="Metrik kart yerleşimi",
+                    spent_on=(now - timedelta(days=3)).date(),
+                ),
+                TimeEntry(
+                    task_id=created_tasks[2].id or 0,
+                    user_id=backend_dev.id or 0,
+                    hours=1.5,
+                    note="Drawer düzeni",
+                    spent_on=(now - timedelta(days=4)).date(),
                 ),
             ]
         )
@@ -283,6 +542,41 @@ def seed_demo_data() -> None:
                     created_at=now - timedelta(hours=hours_ago),
                 )
                 for action, message, hours_ago in activity_specs
+            ]
+        )
+
+        session.add_all(
+            [
+                Notification(
+                    user_id=owner.id or 0,
+                    actor_id=backend_dev.id or 0,
+                    project_id=platform.id or 0,
+                    task_id=created_tasks[9].id or 0,
+                    type=NotificationType.ASSIGNED,
+                    message='Ayşe Demir sana "Uptime grafiğinde 24 saatlik pencere" görevini atadı',
+                    is_read=False,
+                    created_at=now - timedelta(hours=3),
+                ),
+                Notification(
+                    user_id=owner.id or 0,
+                    actor_id=designer.id or 0,
+                    project_id=platform.id or 0,
+                    task_id=created_tasks[2].id or 0,
+                    type=NotificationType.MENTION,
+                    message='Mert Yılmaz, "Görev detay paneli" görevinde senden bahsetti',
+                    is_read=False,
+                    created_at=now - timedelta(hours=6),
+                ),
+                Notification(
+                    user_id=owner.id or 0,
+                    actor_id=backend_dev.id or 0,
+                    project_id=platform.id or 0,
+                    task_id=created_tasks[3].id or 0,
+                    type=NotificationType.COMMENT,
+                    message='Ayşe Demir, "Servis izleme zamanlayıcısı" görevine yorum yaptı',
+                    is_read=True,
+                    created_at=now - timedelta(days=1),
+                ),
             ]
         )
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageSquare, Plus } from "lucide-react";
+import { Flag, ListChecks, Lock, MessageSquare, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, Skeleton } from "../../components/ui/misc";
 import { LabelChip } from "../../components/badges";
@@ -27,6 +27,7 @@ function TaskCard({
 }) {
   const due = formatDueDate(task.due_date);
   const priority = PRIORITY_META[task.priority];
+  const checklistDone = task.checklist.filter((item) => item.is_done).length;
 
   return (
     <article
@@ -54,6 +55,38 @@ function TaskCard({
         </span>
 
         <div className="ml-auto flex items-center gap-1.5">
+          {task.checklist.length > 0 ? (
+            <span
+              className="flex items-center gap-0.5 text-[10px] text-slate-400"
+              title={`Checklist: ${checklistDone}/${task.checklist.length}`}
+            >
+              <ListChecks className="h-3 w-3" />
+              {checklistDone}/{task.checklist.length}
+            </span>
+          ) : null}
+
+          {task.milestone ? (
+            <span
+              className="flex items-center gap-0.5 text-[10px] font-medium text-indigo-500"
+              title={`Milestone: ${task.milestone.title}`}
+            >
+              <Flag className="h-3 w-3" />
+            </span>
+          ) : null}
+
+          {task.is_blocked ? (
+            <span
+              className="flex items-center gap-0.5 text-[10px] font-medium text-amber-600"
+              title={`Engel: ${task.blocked_by
+                .filter((blocker) => blocker.status !== "done")
+                .map((blocker) => blocker.title)
+                .join(", ")}`}
+            >
+              <Lock className="h-3 w-3" />
+              engel
+            </span>
+          ) : null}
+
           {due ? (
             <span
               className={cn(

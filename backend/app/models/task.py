@@ -60,6 +60,7 @@ class Task(SQLModel, table=True):
     status: TaskStatus = Field(default=TaskStatus.TODO, index=True)
     priority: TaskPriority = Field(default=TaskPriority.MEDIUM, index=True)
     assignee_id: int | None = Field(default=None, foreign_key="user.id", index=True)
+    milestone_id: int | None = Field(default=None, foreign_key="milestone.id", index=True)
     created_by_id: int = Field(foreign_key="user.id")
     due_date: date | None = Field(default=None)
     estimate_hours: float | None = Field(default=None, ge=0)

@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     monitoring_tick_seconds: int = 30
     monitoring_timeout_seconds: float = 10.0
 
+    # Dosya ekleri
+    upload_dir: str = "uploads"
+    upload_max_size_mb: int = 25
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

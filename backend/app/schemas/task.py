@@ -6,7 +6,9 @@ from pydantic import Field, field_validator
 from sqlmodel import SQLModel
 
 from app.models.task import TaskPriority, TaskStatus
+from app.schemas.planning import MilestoneBrief, TaskBrief
 from app.schemas.project import LabelRead
+from app.schemas.tracking import ChecklistItemRead
 from app.schemas.user import UserBrief
 
 
@@ -16,6 +18,7 @@ class TaskCreate(SQLModel):
     status: TaskStatus = TaskStatus.TODO
     priority: TaskPriority = TaskPriority.MEDIUM
     assignee_id: int | None = None
+    milestone_id: int | None = None
     due_date: date | None = None
     estimate_hours: float | None = Field(default=None, ge=0, le=1000)
     label_ids: list[int] = Field(default_factory=list)
@@ -32,6 +35,7 @@ class TaskUpdate(SQLModel):
     status: TaskStatus | None = None
     priority: TaskPriority | None = None
     assignee_id: int | None = None
+    milestone_id: int | None = None
     due_date: date | None = None
     estimate_hours: float | None = Field(default=None, ge=0, le=1000)
     label_ids: list[int] | None = None
@@ -51,10 +55,15 @@ class TaskRead(SQLModel):
     priority: TaskPriority
     assignee: UserBrief | None = None
     created_by: UserBrief | None = None
+    milestone: MilestoneBrief | None = None
+    blocked_by: list[TaskBrief] = Field(default_factory=list)
+    is_blocked: bool = False
     due_date: date | None = None
     estimate_hours: float | None = None
     position: int
     labels: list[LabelRead] = Field(default_factory=list)
+    checklist: list[ChecklistItemRead] = Field(default_factory=list)
+    logged_hours: float = 0.0
     comment_count: int = 0
     completed_at: datetime | None = None
     created_at: datetime

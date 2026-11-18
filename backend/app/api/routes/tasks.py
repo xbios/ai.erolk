@@ -6,10 +6,14 @@ from sqlmodel import Session, select
 
 from app.api.deps import CurrentUser, DbSession, get_project_for_user, get_task_for_user
 from app.core.security import utcnow
+from app.models.notification import Notification, NotificationType
+from app.models.planning import Milestone, TaskDependency
 from app.models.project import Project, ProjectMember, Role
 from app.models.task import Label, Task, TaskLabelLink, TaskPriority, TaskStatus
+from app.models.tracking import TaskChecklistItem, TimeEntry
 from app.schemas.task import TaskCreate, TaskMove, TaskRead, TaskUpdate
 from app.services.activity import log_activity
+from app.services.notifications import notify
 from app.services.serializers import task_to_read
 
 router = APIRouter(tags=["tasks"])
@@ -55,6 +59,14 @@ def _ensure_assignee(session: Session, project: Project, assignee_id: int | None
         raise HTTPException(status_code=400, detail="Atanan kişi bu projenin üyesi değil")
 
 
+def _ensure_milestone(session: Session, project_id: int, milestone_id: int | None) -> None:
+    if milestone_id is None:
+        return
+    milestone = session.get(Milestone, milestone_id)
+    if milestone is None or milestone.project_id != project_id:
+        raise HTTPException(status_code=400, detail="Seçilen milestone bu projede bulunamadı")
+
+
 def _reorder(session: Session, project_id: int, task_status: TaskStatus) -> None:
     tasks = session.exec(
         select(Task)
@@ -75,6 +87,7 @@ def list_tasks(
     task_status: TaskStatus | None = Query(default=None, alias="status"),
     priority: TaskPriority | None = Query(default=None),
     assignee_id: int | None = Query(default=None),
+    milestone_id: int | None = Query(default=None),
     label_id: int | None = Query(default=None),
     q: str | None = Query(default=None, max_length=120),
     limit: int = Query(default=300, ge=1, le=1000),
@@ -88,6 +101,8 @@ def list_tasks(
         statement = statement.where(Task.priority == priority)
     if assignee_id is not None:
         statement = statement.where(Task.assignee_id == assignee_id)
+    if milestone_id is not None:
+        statement = statement.where(Task.milestone_id == milestone_id)
     if label_id is not None:
         statement = statement.where(
             Task.id.in_(select(TaskLabelLink.task_id).where(TaskLabelLink.label_id == label_id))
@@ -110,6 +125,7 @@ def create_task(
 ) -> TaskRead:
     project = get_project_for_user(session, project_id, current_user, Role.MEMBER)
     _ensure_assignee(session, project, payload.assignee_id)
+    _ensure_milestone(session, project_id, payload.milestone_id)
     labels = _resolve_labels(session, project_id, payload.label_ids)
 
     task = Task(
@@ -119,6 +135,7 @@ def create_task(
         status=payload.status,
         priority=payload.priority,
         assignee_id=payload.assignee_id,
+        milestone_id=payload.milestone_id,
         created_by_id=current_user.id or 0,
         due_date=payload.due_date,
         estimate_hours=payload.estimate_hours,
@@ -139,6 +156,16 @@ def create_task(
         entity_type="task",
         entity_id=task.id,
     )
+    if task.assignee_id is not None:
+        notify(
+            session,
+            user_id=task.assignee_id,
+            actor=current_user,
+            project_id=project_id,
+            task_id=task.id,
+            notification_type=NotificationType.ASSIGNED,
+            message=f'{current_user.full_name} sana "{task.title}" görevini atadı',
+        )
     session.commit()
     return task_to_read(session, task)
 
@@ -160,6 +187,8 @@ def update_task(
 
     if "assignee_id" in data:
         _ensure_assignee(session, project, data["assignee_id"])
+    if "milestone_id" in data:
+        _ensure_milestone(session, task.project_id, data["milestone_id"])
     if "label_ids" in data and data["label_ids"] is not None:
         task.labels = _resolve_labels(session, task.project_id, data.pop("label_ids"))
     else:
@@ -206,6 +235,16 @@ def update_task(
             entity_type="task",
             entity_id=task.id,
         )
+        if data["assignee_id"] is not None:
+            notify(
+                session,
+                user_id=data["assignee_id"],
+                actor=current_user,
+                project_id=task.project_id,
+                task_id=task.id,
+                notification_type=NotificationType.ASSIGNED,
+                message=f'{current_user.full_name} sana "{task.title}" görevini atadı',
+            )
 
     session.commit()
     session.refresh(task)
@@ -272,6 +311,14 @@ def delete_task(task_id: int, current_user: CurrentUser, session: DbSession) -> 
     for comment in comments:
         session.delete(comment)
     session.execute(delete(TaskLabelLink).where(TaskLabelLink.task_id == task_id))
+    session.execute(
+        delete(TaskDependency).where(
+            or_(TaskDependency.task_id == task_id, TaskDependency.blocked_by_task_id == task_id)
+        )
+    )
+    session.execute(delete(TaskChecklistItem).where(TaskChecklistItem.task_id == task_id))
+    session.execute(delete(TimeEntry).where(TimeEntry.task_id == task_id))
+    session.execute(delete(Notification).where(Notification.task_id == task_id))
     session.delete(task)
 
     log_activity(

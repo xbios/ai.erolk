@@ -58,6 +58,134 @@ export interface Label {
   color: string;
 }
 
+export type LinkKind = "repo" | "deploy" | "docs" | "design" | "ci" | "other";
+
+export interface ProjectLink {
+  id: number;
+  project_id: number;
+  label: string;
+  url: string;
+  kind: LinkKind;
+  created_at: string;
+}
+
+export interface ProjectNote {
+  id: number;
+  project_id: number;
+  title: string;
+  body: string;
+  author: UserBrief | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectLinkInput {
+  label: string;
+  url: string;
+  kind: LinkKind;
+}
+
+export interface ProjectNoteInput {
+  title: string;
+  body: string;
+}
+
+export type ReleaseEnvironment = "development" | "staging" | "production" | "other";
+export type ReleaseStatus = "planned" | "deployed" | "failed" | "rolled_back";
+
+export type NotificationType = "mention" | "assigned" | "comment";
+
+export interface AppNotification {
+  id: number;
+  type: NotificationType;
+  message: string;
+  is_read: boolean;
+  project_id: number;
+  task_id: number | null;
+  actor: UserBrief | null;
+  created_at: string;
+}
+
+export interface MilestoneBrief {
+  id: number;
+  title: string;
+  due_date: string | null;
+}
+
+export interface Milestone {
+  id: number;
+  project_id: number;
+  title: string;
+  description: string;
+  due_date: string | null;
+  completed_at: string | null;
+  task_count: number;
+  done_count: number;
+  progress: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MilestoneInput {
+  title: string;
+  description?: string;
+  due_date?: string | null;
+  completed?: boolean;
+}
+
+export interface Release {
+  id: number;
+  project_id: number;
+  version: string;
+  environment: ReleaseEnvironment;
+  status: ReleaseStatus;
+  commit_ref: string | null;
+  notes: string;
+  deployed_at: string | null;
+  created_by: UserBrief | null;
+  created_at: string;
+}
+
+export interface ReleaseInput {
+  version: string;
+  environment: ReleaseEnvironment;
+  status: ReleaseStatus;
+  commit_ref?: string | null;
+  notes?: string;
+  deployed_at?: string | null;
+}
+
+export interface TaskBrief {
+  id: number;
+  title: string;
+  status: TaskStatus;
+}
+
+export interface ChecklistItem {
+  id: number;
+  task_id: number;
+  title: string;
+  is_done: boolean;
+  position: number;
+  created_at: string;
+}
+
+export interface TimeEntry {
+  id: number;
+  task_id: number;
+  hours: number;
+  note: string;
+  spent_on: string;
+  user: UserBrief | null;
+  created_at: string;
+}
+
+export interface TimeEntryInput {
+  hours: number;
+  note?: string;
+  spent_on?: string | null;
+}
+
 export interface Task {
   id: number;
   project_id: number;
@@ -67,6 +195,11 @@ export interface Task {
   priority: TaskPriority;
   assignee: UserBrief | null;
   created_by: UserBrief | null;
+  milestone: MilestoneBrief | null;
+  blocked_by: TaskBrief[];
+  is_blocked: boolean;
+  checklist: ChecklistItem[];
+  logged_hours: number;
   due_date: string | null;
   estimate_hours: number | null;
   position: number;
@@ -176,6 +309,7 @@ export interface TaskInput {
   status?: TaskStatus;
   priority?: TaskPriority;
   assignee_id?: number | null;
+  milestone_id?: number | null;
   due_date?: string | null;
   estimate_hours?: number | null;
   label_ids?: number[];

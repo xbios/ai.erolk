@@ -1,11 +1,20 @@
 import type {
   Activity,
+  AppNotification,
   AuthResponse,
   Comment,
   DashboardOverview,
   Label,
   Member,
+  Milestone,
+  MilestoneInput,
   Project,
+  ProjectLink,
+  ProjectLinkInput,
+  ProjectNote,
+  ProjectNoteInput,
+  Release,
+  ReleaseInput,
   Role,
   Service,
   ServiceCheck,
@@ -15,6 +24,8 @@ import type {
   TaskInput,
   TaskPriority,
   TaskStatus,
+  TimeEntry,
+  TimeEntryInput,
   User,
 } from "./types";
 
@@ -138,6 +149,70 @@ export const api = {
     list: (projectId: number) => request<Label[]>(`/projects/${projectId}/labels`),
   },
 
+  links: {
+    list: (projectId: number) => request<ProjectLink[]>(`/projects/${projectId}/links`),
+    create: (projectId: number, input: ProjectLinkInput) =>
+      request<ProjectLink>(`/projects/${projectId}/links`, {
+        method: "POST",
+        body: body(input),
+      }),
+    update: (projectId: number, linkId: number, input: Partial<ProjectLinkInput>) =>
+      request<ProjectLink>(`/projects/${projectId}/links/${linkId}`, {
+        method: "PATCH",
+        body: body(input),
+      }),
+    remove: (projectId: number, linkId: number) =>
+      request<void>(`/projects/${projectId}/links/${linkId}`, { method: "DELETE" }),
+  },
+
+  notes: {
+    list: (projectId: number) => request<ProjectNote[]>(`/projects/${projectId}/notes`),
+    create: (projectId: number, input: ProjectNoteInput) =>
+      request<ProjectNote>(`/projects/${projectId}/notes`, {
+        method: "POST",
+        body: body(input),
+      }),
+    update: (projectId: number, noteId: number, input: Partial<ProjectNoteInput>) =>
+      request<ProjectNote>(`/projects/${projectId}/notes/${noteId}`, {
+        method: "PATCH",
+        body: body(input),
+      }),
+    remove: (projectId: number, noteId: number) =>
+      request<void>(`/projects/${projectId}/notes/${noteId}`, { method: "DELETE" }),
+  },
+
+  milestones: {
+    list: (projectId: number) => request<Milestone[]>(`/projects/${projectId}/milestones`),
+    create: (projectId: number, input: MilestoneInput) =>
+      request<Milestone>(`/projects/${projectId}/milestones`, {
+        method: "POST",
+        body: body(input),
+      }),
+    update: (projectId: number, milestoneId: number, input: Partial<MilestoneInput>) =>
+      request<Milestone>(`/projects/${projectId}/milestones/${milestoneId}`, {
+        method: "PATCH",
+        body: body(input),
+      }),
+    remove: (projectId: number, milestoneId: number) =>
+      request<void>(`/projects/${projectId}/milestones/${milestoneId}`, { method: "DELETE" }),
+  },
+
+  releases: {
+    list: (projectId: number) => request<Release[]>(`/projects/${projectId}/releases`),
+    create: (projectId: number, input: ReleaseInput) =>
+      request<Release>(`/projects/${projectId}/releases`, {
+        method: "POST",
+        body: body(input),
+      }),
+    update: (projectId: number, releaseId: number, input: Partial<ReleaseInput>) =>
+      request<Release>(`/projects/${projectId}/releases/${releaseId}`, {
+        method: "PATCH",
+        body: body(input),
+      }),
+    remove: (projectId: number, releaseId: number) =>
+      request<void>(`/projects/${projectId}/releases/${releaseId}`, { method: "DELETE" }),
+  },
+
   tasks: {
     list: (
       projectId: number,
@@ -145,6 +220,7 @@ export const api = {
         status?: TaskStatus;
         priority?: TaskPriority;
         assignee_id?: number;
+        milestone_id?: number;
         label_id?: number;
         q?: string;
       },
@@ -157,6 +233,37 @@ export const api = {
     move: (id: number, input: { status: TaskStatus; position: number }) =>
       request<Task>(`/tasks/${id}/move`, { method: "PATCH", body: body(input) }),
     remove: (id: number) => request<void>(`/tasks/${id}`, { method: "DELETE" }),
+    dependencies: {
+      add: (taskId: number, blockedByTaskId: number) =>
+        request<Task>(`/tasks/${taskId}/dependencies`, {
+          method: "POST",
+          body: body({ blocked_by_task_id: blockedByTaskId }),
+        }),
+      remove: (taskId: number, blockedByTaskId: number) =>
+        request<Task>(`/tasks/${taskId}/dependencies/${blockedByTaskId}`, { method: "DELETE" }),
+    },
+    checklist: {
+      add: (taskId: number, title: string) =>
+        request<Task>(`/tasks/${taskId}/checklist`, { method: "POST", body: body({ title }) }),
+      update: (
+        taskId: number,
+        itemId: number,
+        input: { title?: string; is_done?: boolean },
+      ) =>
+        request<Task>(`/tasks/${taskId}/checklist/${itemId}`, {
+          method: "PATCH",
+          body: body(input),
+        }),
+      remove: (taskId: number, itemId: number) =>
+        request<Task>(`/tasks/${taskId}/checklist/${itemId}`, { method: "DELETE" }),
+    },
+    time: {
+      list: (taskId: number) => request<TimeEntry[]>(`/tasks/${taskId}/time`),
+      add: (taskId: number, input: TimeEntryInput) =>
+        request<TimeEntry>(`/tasks/${taskId}/time`, { method: "POST", body: body(input) }),
+      remove: (taskId: number, entryId: number) =>
+        request<void>(`/tasks/${taskId}/time/${entryId}`, { method: "DELETE" }),
+    },
   },
 
   comments: {
@@ -170,6 +277,15 @@ export const api = {
   activity: {
     list: (projectId: number, limit = 50) =>
       request<Activity[]>(`/projects/${projectId}/activity${query({ limit })}`),
+  },
+
+  notifications: {
+    list: (params?: { unread_only?: boolean; limit?: number }) =>
+      request<AppNotification[]>(`/notifications${query(params)}`),
+    unreadCount: () => request<{ count: number }>("/notifications/unread-count"),
+    markRead: (id: number) =>
+      request<AppNotification>(`/notifications/${id}/read`, { method: "PATCH" }),
+    markAllRead: () => request<void>("/notifications/read-all", { method: "POST" }),
   },
 
   services: {

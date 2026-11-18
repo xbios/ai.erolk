@@ -1,15 +1,18 @@
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
+  FileText,
+  Flag,
   KanbanSquare,
+  LayoutDashboard,
   List,
   Plus,
+  Rocket,
   Settings2,
   Users,
-} from "lucide-react";
-import { PageHeader } from "../components/page-header";
+} from "lucide-react";import { PageHeader } from "../components/page-header";
 import { RoleBadge } from "../components/badges";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
@@ -18,6 +21,10 @@ import { TaskDialog } from "../components/task-dialog";
 import { TaskDrawer } from "../components/task-drawer";
 import { BoardView } from "../features/project/board";
 import { TaskListView } from "../features/project/task-list";
+import { OverviewTab } from "../features/project/overview-tab";
+import { NotesTab } from "../features/project/notes-tab";
+import { RoadmapTab } from "../features/project/roadmap-tab";
+import { ReleasesTab } from "../features/project/releases-tab";
 import { MonitoringTab } from "../features/project/monitoring-tab";
 import { TeamTab } from "../features/project/team-tab";
 import { ActivityTab } from "../features/project/activity-tab";
@@ -25,13 +32,27 @@ import { ProjectSettings } from "../features/project/project-settings";
 import { api } from "../lib/api";
 import { queryKeys } from "../lib/query";
 import type { Task, TaskStatus } from "../lib/types";
-import { cn } from "../lib/utils";
+import { RELEASE_ENV_META, cn } from "../lib/utils";
 
-type TabKey = "board" | "list" | "monitoring" | "team" | "activity" | "settings";
+type TabKey =
+  | "overview"
+  | "board"
+  | "list"
+  | "roadmap"
+  | "releases"
+  | "notes"
+  | "monitoring"
+  | "team"
+  | "activity"
+  | "settings";
 
 const TABS: { key: TabKey; label: string; icon: React.ElementType }[] = [
+  { key: "overview", label: "Genel Bakış", icon: LayoutDashboard },
   { key: "board", label: "Pano", icon: KanbanSquare },
   { key: "list", label: "Liste", icon: List },
+  { key: "roadmap", label: "Yol Haritası", icon: Flag },
+  { key: "releases", label: "Sürümler", icon: Rocket },
+  { key: "notes", label: "Notlar", icon: FileText },
   { key: "monitoring", label: "İzleme", icon: Activity },
   { key: "team", label: "Ekip", icon: Users },
   { key: "activity", label: "Aktivite", icon: Activity },
@@ -41,13 +62,33 @@ const TABS: { key: TabKey; label: string; icon: React.ElementType }[] = [
 export function ProjectPage() {
   const { projectId } = useParams();
   const id = Number(projectId);
-  const [tab, setTab] = useState<TabKey>("board");
+  const [tab, setTab] = useState<TabKey>("overview");
   const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
   const [dialog, setDialog] = useState<{ open: boolean; task: Task | null; status: TaskStatus }>({
     open: false,
     task: null,
     status: "todo",
   });
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Komut paleti ve bildirimlerden gelen ?task= / ?new= isteklerini aç.
+  useEffect(() => {
+    if (!Number.isFinite(id)) return;
+
+    const taskParam = Number(searchParams.get("task"));
+    const wantsNew = searchParams.get("new") === "1";
+    const openTask = Number.isFinite(taskParam) && taskParam > 0;
+
+    if (openTask) setSelectedTaskId(taskParam);
+    if (wantsNew) setDialog({ open: true, task: null, status: "todo" });
+
+    if (openTask || wantsNew) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("task");
+      next.delete("new");
+      setSearchParams(next, { replace: true });
+    }
+  }, [id, searchParams, setSearchParams]);
 
   const { data: project, isLoading, isError } = useQuery({
     queryKey: queryKeys.project(id),
@@ -58,6 +99,18 @@ export function ProjectPage() {
   const { data: members = [] } = useQuery({
     queryKey: queryKeys.members(id),
     queryFn: () => api.members.list(id),
+    enabled: Number.isFinite(id) && Boolean(project),
+  });
+
+  const { data: services = [] } = useQuery({
+    queryKey: queryKeys.services(id),
+    queryFn: () => api.services.list(id),
+    enabled: Number.isFinite(id) && Boolean(project),
+  });
+
+  const { data: releases = [] } = useQuery({
+    queryKey: queryKeys.releases(id),
+    queryFn: () => api.releases.list(id),
     enabled: Number.isFinite(id) && Boolean(project),
   });
 
@@ -95,6 +148,11 @@ export function ProjectPage() {
   const percent = project.task_count
     ? Math.round((project.done_count / project.task_count) * 100)
     : 0;
+
+  const latestLive =
+    releases.find(
+      (release) => release.status === "deployed" && release.environment === "production",
+    ) ?? releases.find((release) => release.status === "deployed");
 
   function openCreate(status: TaskStatus = "todo") {
     setDialog({ open: true, task: null, status });
@@ -152,6 +210,43 @@ export function ProjectPage() {
 
         {project.my_role ? <RoleBadge role={project.my_role} /> : null}
 
+        {services.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => setTab("monitoring")}
+            className="flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-100"
+            title="Servis izlemeyi aç"
+          >
+            <span
+              className={cn(
+                "h-1.5 w-1.5 rounded-full",
+                services.some((service) => service.last_status === "down")
+                  ? "bg-rose-500"
+                  : services.some((service) => service.last_status === "degraded")
+                    ? "bg-amber-500"
+                    : "bg-emerald-500",
+              )}
+            />
+            {services.filter((service) => service.last_status === "up").length}/{services.length}{" "}
+            servis
+          </button>
+        ) : null}
+
+        {latestLive ? (
+          <button
+            type="button"
+            onClick={() => setTab("releases")}
+            className="flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-100"
+            title={`${latestLive.version} · ${RELEASE_ENV_META[latestLive.environment].label}`}
+          >
+            <Rocket className="h-3 w-3 text-slate-400" />
+            <span className="font-mono">{latestLive.version}</span>
+            <span className="text-slate-400">
+              {RELEASE_ENV_META[latestLive.environment].label}
+            </span>
+          </button>
+        ) : null}
+
         <span className="ml-auto text-[11px] text-slate-400">
           {project.task_count} görev · %{percent} tamamlandı
         </span>
@@ -176,6 +271,16 @@ export function ProjectPage() {
         ))}
       </div>
 
+      {tab === "overview" ? (
+        <OverviewTab
+          projectId={project.id}
+          canWrite={canWrite}
+          onOpenTask={(task) => setSelectedTaskId(task.id)}
+          onOpenNotes={() => setTab("notes")}
+          onOpenReleases={() => setTab("releases")}
+        />
+      ) : null}
+
       {tab === "board" ? (
         <BoardView
           projectId={project.id}
@@ -186,6 +291,22 @@ export function ProjectPage() {
 
       {tab === "list" ? (
         <TaskListView projectId={project.id} onOpenTask={(task) => setSelectedTaskId(task.id)} />
+      ) : null}
+
+      {tab === "notes" ? (
+        <NotesTab projectId={project.id} canWrite={canWrite} canManage={canManage} />
+      ) : null}
+
+      {tab === "roadmap" ? (
+        <RoadmapTab
+          projectId={project.id}
+          canWrite={canWrite}
+          onOpenTask={(task) => setSelectedTaskId(task.id)}
+        />
+      ) : null}
+
+      {tab === "releases" ? (
+        <ReleasesTab projectId={project.id} canWrite={canWrite} />
       ) : null}
 
       {tab === "monitoring" ? (
@@ -203,6 +324,7 @@ export function ProjectPage() {
       <TaskDrawer
         taskId={selectedTaskId}
         projectId={project.id}
+        canManage={canManage}
         onClose={() => setSelectedTaskId(null)}
         onEdit={(task) => {
           setSelectedTaskId(null);

@@ -6,14 +6,20 @@ from sqlmodel import Session, func, select
 
 from app.models.activity import Activity
 from app.models.comment import Comment
+from app.models.notification import Notification
+from app.models.planning import Milestone, Release, TaskDependency
 from app.models.project import Project, ProjectMember, Role
 from app.models.service import MonitoredService, ServiceCheck, ServiceStatus
 from app.models.task import Label, Task, TaskStatus
+from app.models.tracking import TaskChecklistItem, TimeEntry
 from app.models.user import User
 from app.schemas.comment import ActivityRead, CommentRead
+from app.schemas.notification import NotificationRead
+from app.schemas.planning import MilestoneBrief, MilestoneRead, ReleaseRead, TaskBrief
 from app.schemas.project import LabelRead, ProjectRead
 from app.schemas.service import ServiceRead
 from app.schemas.task import TaskRead
+from app.schemas.tracking import ChecklistItemRead
 from app.schemas.user import UserBrief
 
 
@@ -67,6 +73,28 @@ def task_to_read(session: Session, task: Task) -> TaskRead:
     assignee = session.get(User, task.assignee_id) if task.assignee_id else None
     creator = session.get(User, task.created_by_id)
     labels = sorted(task.labels, key=lambda item: item.name.lower())
+    milestone = session.get(Milestone, task.milestone_id) if task.milestone_id else None
+
+    blockers: list[TaskBrief] = []
+    dependencies = session.exec(
+        select(TaskDependency).where(TaskDependency.task_id == task.id)
+    ).all()
+    for dependency in dependencies:
+        blocker = session.get(Task, dependency.blocked_by_task_id)
+        if blocker is not None:
+            blockers.append(
+                TaskBrief(id=blocker.id or 0, title=blocker.title, status=blocker.status)
+            )
+
+    checklist_items = session.exec(
+        select(TaskChecklistItem)
+        .where(TaskChecklistItem.task_id == task.id)
+        .order_by(TaskChecklistItem.position, TaskChecklistItem.id)
+    ).all()
+    logged_hours = session.exec(
+        select(func.coalesce(func.sum(TimeEntry.hours), 0.0)).where(TimeEntry.task_id == task.id)
+    ).one()
+
     return TaskRead(
         id=task.id or 0,
         project_id=task.project_id,
@@ -76,12 +104,31 @@ def task_to_read(session: Session, task: Task) -> TaskRead:
         priority=task.priority,
         assignee=user_brief(assignee),
         created_by=user_brief(creator),
+        milestone=MilestoneBrief(
+            id=milestone.id or 0, title=milestone.title, due_date=milestone.due_date
+        )
+        if milestone
+        else None,
+        blocked_by=blockers,
+        is_blocked=any(blocker.status != TaskStatus.DONE for blocker in blockers),
         due_date=task.due_date,
         estimate_hours=task.estimate_hours,
         position=task.position,
         labels=[
             LabelRead(id=label.id or 0, name=label.name, color=label.color) for label in labels
         ],
+        checklist=[
+            ChecklistItemRead(
+                id=item.id or 0,
+                task_id=item.task_id,
+                title=item.title,
+                is_done=item.is_done,
+                position=item.position,
+                created_at=item.created_at,
+            )
+            for item in checklist_items
+        ],
+        logged_hours=round(float(logged_hours or 0), 2),
         comment_count=_count(session, Comment, Comment.task_id == task.id),
         completed_at=task.completed_at,
         created_at=task.created_at,
@@ -152,3 +199,51 @@ def service_to_read(
 
 def label_to_read(label: Label) -> LabelRead:
     return LabelRead(id=label.id or 0, name=label.name, color=label.color)
+
+
+def milestone_to_read(session: Session, milestone: Milestone) -> MilestoneRead:
+    task_count = _count(session, Task, Task.milestone_id == milestone.id)
+    done_count = _count(
+        session, Task, Task.milestone_id == milestone.id, Task.status == TaskStatus.DONE
+    )
+    return MilestoneRead(
+        id=milestone.id or 0,
+        project_id=milestone.project_id,
+        title=milestone.title,
+        description=milestone.description,
+        due_date=milestone.due_date,
+        completed_at=milestone.completed_at,
+        task_count=task_count,
+        done_count=done_count,
+        progress=round(done_count / task_count * 100, 1) if task_count else 0.0,
+        created_at=milestone.created_at,
+        updated_at=milestone.updated_at,
+    )
+
+
+def release_to_read(session: Session, release: Release) -> ReleaseRead:
+    return ReleaseRead(
+        id=release.id or 0,
+        project_id=release.project_id,
+        version=release.version,
+        environment=release.environment,
+        status=release.status,
+        commit_ref=release.commit_ref,
+        notes=release.notes,
+        deployed_at=release.deployed_at,
+        created_by=user_brief(session.get(User, release.created_by_id)),
+        created_at=release.created_at,
+    )
+
+
+def notification_to_read(session: Session, notification: Notification) -> NotificationRead:
+    return NotificationRead(
+        id=notification.id or 0,
+        type=notification.type,
+        message=notification.message,
+        is_read=notification.is_read,
+        project_id=notification.project_id,
+        task_id=notification.task_id,
+        actor=user_brief(session.get(User, notification.actor_id)),
+        created_at=notification.created_at,
+    )

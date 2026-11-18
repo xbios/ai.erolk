@@ -5,6 +5,7 @@ from collections.abc import Generator
 from sqlmodel import Session, SQLModel, create_engine
 
 from app.core.config import settings
+from app.db.migrations import ensure_legacy_columns
 
 connect_args = {"check_same_thread": False} if settings.is_sqlite else {}
 
@@ -16,6 +17,7 @@ def init_db() -> None:
     import app.models  # noqa: F401  (modellerin metadata'ya kaydolması için)
 
     SQLModel.metadata.create_all(engine)
+    ensure_legacy_columns(engine)
 
 
 def get_session() -> Generator[Session, None, None]:

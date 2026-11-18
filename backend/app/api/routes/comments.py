@@ -11,9 +11,11 @@ from app.api.deps import (
 )
 from app.core.security import utcnow
 from app.models.comment import Comment
+from app.models.notification import NotificationType
 from app.models.project import ROLE_LEVEL, Role
 from app.schemas.comment import CommentCreate, CommentRead
 from app.services.activity import log_activity
+from app.services.notifications import mentioned_users, notify
 from app.services.serializers import comment_to_read
 
 router = APIRouter(tags=["comments"])
@@ -34,7 +36,7 @@ def list_comments(task_id: int, current_user: CurrentUser, session: DbSession) -
 def create_comment(
     task_id: int, payload: CommentCreate, current_user: CurrentUser, session: DbSession
 ) -> CommentRead:
-    task, _ = get_task_for_user(session, task_id, current_user, Role.MEMBER)
+    task, project = get_task_for_user(session, task_id, current_user, Role.MEMBER)
 
     comment = Comment(task_id=task_id, author_id=current_user.id or 0, body=payload.body.strip())
     session.add(comment)
@@ -50,6 +52,36 @@ def create_comment(
         entity_type="task",
         entity_id=task.id,
     )
+
+    mentioned = mentioned_users(session, project, comment.body)
+    mentioned_ids = {user.id for user in mentioned}
+    for user in mentioned:
+        notify(
+            session,
+            user_id=user.id,
+            actor=current_user,
+            project_id=task.project_id,
+            task_id=task.id,
+            notification_type=NotificationType.MENTION,
+            message=f'{current_user.full_name}, "{task.title}" görevinde senden bahsetti',
+        )
+
+    recipients: set[int] = set()
+    if task.assignee_id is not None:
+        recipients.add(task.assignee_id)
+    if task.created_by_id:
+        recipients.add(task.created_by_id)
+    for user_id in recipients - mentioned_ids:
+        notify(
+            session,
+            user_id=user_id,
+            actor=current_user,
+            project_id=task.project_id,
+            task_id=task.id,
+            notification_type=NotificationType.COMMENT,
+            message=f'{current_user.full_name}, "{task.title}" görevine yorum yaptı',
+        )
+
     session.commit()
     session.refresh(comment)
     return comment_to_read(session, comment)

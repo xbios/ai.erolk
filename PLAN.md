@@ -34,7 +34,13 @@ Tasarım ilkeleri:
 | İş birliği | Görev yorumları, proje aktivite akışı (denetim izi) | 1 ✅ |
 | İzleme | Servis kaydı, manuel + zamanlanmış HTTP sağlık kontrolü, gecikme/uptime geçmişi | 1 ✅ |
 | Panel | Metrik kartları, durum/öncelik dağılımı, 7 günlük tamamlama grafiği, yaklaşan teslimler | 1 ✅ |
-| Arama | Proje içi görev araması (başlık/açıklama) | 1 ✅ |
+| Arama | Proje içi görev araması (başlık/açıklama), `⌘K` komut paleti | 1 ✅ |
+| Bildirim | Uygulama içi bildirim: bahsetme, atama, yorum; okundu durumu | 2 ✅ |
+| Proje bağlamı | Genel bakış özeti, bağlantılar (depo/ortam/doküman), Markdown notlar | 1 ✅ |
+| Yol haritası | Teslim tarihli milestone, otomatik ilerleme, burndown | 1 ✅ (ek) |
+| Sürüm kaydı | Ortam, durum, commit/tag, notlar | 1 ✅ (ek) |
+| Bağımlılık | Görev engelleri, panoda kilit, döngü koruması | 1 ✅ (ek) |
+| Checklist & süre | Görev alt adımları, tahmini/gerçekleşen saat, zaman kayıtları | 1 ✅ (ek) |
 | Bildirim | E-posta/in-app bildirim, mention | 2 |
 | Sprint | Sprint/milestone, burndown, kapasite | 2 |
 | Zaman takibi | Süre kaydı, Timesheet | 2 |
@@ -121,8 +127,16 @@ Geliştirmede iki süreç:
 ```
 User ──< ProjectMember >── Project ──< Task ──< Comment
                               │         │
-                              │         └──< TaskLabel >── Label
+                              │         ├──< TaskLabel >── Label
+                              │         ├──< TaskDependency >── Task (engel)
+                              │         ├──< TaskChecklistItem
+                              │         └──< TimeEntry >── User
                               ├──< Activity
+                              ├──< ProjectLink
+                              ├──< ProjectNote
+                              ├──< Milestone ──< Task
+                              ├──< Release
+                              ├──< Notification >── User
                               └──< MonitoredService ──< ServiceCheck
 ```
 
@@ -131,10 +145,18 @@ User ──< ProjectMember >── Project ──< Task ──< Comment
 | `user` | email (unique), full_name, hashed_password, is_active |
 | `project` | key (unique, 2-10 karakter), name, description, status, owner_id |
 | `projectmember` | project_id + user_id (unique), role: owner/admin/member/viewer |
-| `task` | title, description, status, priority, assignee_id, created_by_id, due_date, estimate_hours, position, completed_at |
+| `task` | title, description, status, priority, assignee_id, milestone_id, created_by_id, due_date, estimate_hours, position, completed_at |
 | `label` / `tasklabel` | proje bazlı etiket, görev-etiket bağlantısı |
+| `milestone` | title, description, due_date, completed_at |
+| `release` | version, environment, status, commit_ref, notes, deployed_at, created_by_id |
+| `taskdependency` | task_id + blocked_by_task_id (unique) |
+| `taskchecklistitem` | task_id, title, is_done, position |
+| `timeentry` | task_id, user_id, hours (0-24), note, spent_on |
+| `notification` | user_id (alıcı), actor_id, project_id, task_id, type (mention/assigned/comment), message, is_read |
 | `comment` | task_id, author_id, body |
 | `activity` | project_id, actor_id, action (`task.created`…), message, entity |
+| `projectlink` | label, url, kind (repo/deploy/docs/design/ci/other) |
+| `projectnote` | title, body (Markdown), author_id, updated_at |
 | `monitoredservice` | name, url, method, expected_status, interval_seconds, last_status, last_latency_ms |
 | `servicecheck` | service_id, status_code, latency_ms, ok, error, checked_at |
 
@@ -143,6 +165,8 @@ Durumlar:
 - Görev: `backlog → todo → in_progress → in_review → done`
 - Öncelik: `low | medium | high | urgent`
 - Servis: `up | down | degraded | unknown`
+- Sürüm ortamı: `development | staging | production | other`
+- Sürüm durumu: `planned | deployed | failed | rolled_back`
 - Rol hiyerarşisi: `viewer < member < admin < owner`
 
 ---
@@ -160,8 +184,16 @@ Tümü `/api` altında; şema `/api/openapi.json`, doküman `/api/docs`.
 | Üyeler | `GET /projects/{id}/members`, `POST /projects/{id}/members`, `PATCH/DELETE /projects/{id}/members/{user_id}` |
 | Etiketler | `GET/POST /projects/{id}/labels` |
 | Görevler | `GET/POST /projects/{id}/tasks`, `GET/PATCH/DELETE /tasks/{id}`, `PATCH /tasks/{id}/move` |
+| Bağımlılık | `POST /tasks/{id}/dependencies`, `DELETE /tasks/{id}/dependencies/{blocker_id}` |
+| Checklist | `POST /tasks/{id}/checklist`, `PATCH/DELETE /tasks/{id}/checklist/{item_id}` |
+| Süre | `GET/POST /tasks/{id}/time`, `DELETE /tasks/{id}/time/{entry_id}` |
+| Bildirimler | `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all` |
+| Yol haritası | `GET/POST /projects/{id}/milestones`, `PATCH/DELETE /projects/{id}/milestones/{milestone_id}` |
+| Sürümler | `GET/POST /projects/{id}/releases`, `PATCH/DELETE /projects/{id}/releases/{release_id}` |
 | Yorumlar | `GET/POST /tasks/{id}/comments`, `DELETE /comments/{id}` |
 | Aktivite | `GET /projects/{id}/activity` |
+| Bağlantılar | `GET/POST /projects/{id}/links`, `PATCH/DELETE /projects/{id}/links/{link_id}` |
+| Notlar | `GET/POST /projects/{id}/notes`, `PATCH/DELETE /projects/{id}/notes/{note_id}` |
 | İzleme | `GET/POST /projects/{id}/services`, `PATCH/DELETE /services/{id}`, `POST /services/{id}/check`, `GET /services/{id}/checks`, `GET /services` |
 | Panel | `GET /dashboard/overview?project_id=` |
 
@@ -203,10 +235,14 @@ ai.erolk/
 **Faz 1 — MVP iskeleti (tamamlandı).**
 Auth + proje/görev/yorum/etiket, Kanban + liste, aktivite akışı, servis izleme,
 metrik paneli, seed demo veri, API testleri, üretim build'i.
+Ek olarak: proje genel bakışı, bağlantı/not yönetimi, milestone + burndown,
+sürüm kaydı, görev bağımlılığı, checklist ve süre takibi.
 
-**Faz 2 — Ürünleşme.**
-Sprint/milestone + burndown · zaman takibi · dosya eki · in-app bildirim · arama komutu (⌘K) ·
-Alembic migration'ları · rol bazlı ince yetkiler · sayfalama · N+1 sorgu optimizasyonu · CI.
+**Faz 2 — Ürünleşme (devam ediyor).**
+Tamamlanan: `⌘K` komut paleti · uygulama içi bildirimler (bahsetme/atama/yorum) · milestone +
+burndown · sürüm kaydı · görev bağımlılığı · checklist ve süre takibi.
+Kalan: dosya eki · sprint kapasitesi/velocity · Alembic migration'ları · rol bazlı ince yetkiler ·
+sayfalama · N+1 sorgu optimizasyonu · CI.
 
 **Faz 3 — Ölçek ve operasyon.**
 PostgreSQL + Redis · arka plan iş kuyruğu (Celery/ARQ) · uptime SLA + alarm/webhook ·
@@ -219,7 +255,7 @@ denetim dışa aktarma · çok kiracılı yapı · gözlemlenebilirlik (OpenTele
 | Karar | Ödünleşim | Faz 2 notu |
 |---|---|---|
 | JWT `localStorage`'da | Basit; XSS'e karşı httpOnly cookie kadar güçlü değil | Refresh token + httpOnly cookie |
-| `create_all` ile şema | Hızlı başlangıç; geri alınabilir migration yok | Alembic'e geçiş |
+| `create_all` ile şema | Hızlı başlangıç; geri alınabilir migration yok | Yeni kolonlar `ensure_legacy_columns` ile ekleniyor; Alembic'e geçiş |
 | Senkron SQLModel | Yeterli trafik için basit; async I/O yok | Gerekirse `AsyncSession` |
 | Görev listesi N+1 sorgu | Küçük veri setinde yeterli, kod okunabilir | `selectinload` optimizasyonu |
 | Zamanlayıcı uygulama içinde | Ek servis yok; tek instance varsayımı | ARQ/Celery worker |
@@ -251,4 +287,10 @@ Kabul kriterleri (Faz 1):
 - [x] Proje oluşturuluyor; üye ekleniyor; görev oluşturulup panoda taşınabiliyor.
 - [x] Görev detayında yorum yazılabiliyor, aktivite akışına düşüyor.
 - [x] Servis ekleniyor, "şimdi kontrol et" sağlık sonucu üretiyor, panelde özetleniyor.
+- [x] Proje açılışında genel bakış görünüyor; bağlantı ve Markdown not eklenebiliyor.
+- [x] Milestone oluşturuluyor, görev bağlanıyor, ilerleme ve burndown hesaplanıyor.
+- [x] Sürüm kaydı ortam/durum ile ekleniyor; görevler arasında engel kurulup kaldırılabiliyor.
+- [x] Görev checklist'i tamamlanıyor; süre kaydı eklenince gerçekleşen saat toplanıyor.
+- [x] `⌘K` ile proje/görev aranıyor; seçilen görev detayı açılıyor.
+- [x] Bahsetme ve atama bildirimleri üretiliyor, okundu işaretlenebiliyor.
 - [x] `pytest` yeşil, `vite build` hatasız.

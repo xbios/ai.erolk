@@ -19,6 +19,7 @@ const schema = z.object({
   status: z.enum(TASK_STATUSES),
   priority: z.enum(TASK_PRIORITIES),
   assignee_id: z.string(),
+  milestone_id: z.string(),
   due_date: z.string(),
   estimate_hours: z.string(),
 });
@@ -53,6 +54,12 @@ export function TaskDialog({
     enabled: open,
   });
 
+  const { data: milestones = [] } = useQuery({
+    queryKey: queryKeys.milestones(projectId),
+    queryFn: () => api.milestones.list(projectId),
+    enabled: open,
+  });
+
   const {
     register,
     handleSubmit,
@@ -66,6 +73,7 @@ export function TaskDialog({
       status: defaultStatus,
       priority: "medium",
       assignee_id: "",
+      milestone_id: "",
       due_date: "",
       estimate_hours: "",
     },
@@ -80,6 +88,7 @@ export function TaskDialog({
         status: task.status,
         priority: task.priority,
         assignee_id: task.assignee ? String(task.assignee.id) : "",
+        milestone_id: task.milestone ? String(task.milestone.id) : "",
         due_date: task.due_date ?? "",
         estimate_hours: task.estimate_hours ? String(task.estimate_hours) : "",
       });
@@ -91,6 +100,7 @@ export function TaskDialog({
         status: defaultStatus,
         priority: "medium",
         assignee_id: "",
+        milestone_id: "",
         due_date: "",
         estimate_hours: "",
       });
@@ -106,6 +116,7 @@ export function TaskDialog({
         status: values.status,
         priority: values.priority,
         assignee_id: values.assignee_id ? Number(values.assignee_id) : null,
+        milestone_id: values.milestone_id ? Number(values.milestone_id) : null,
         due_date: values.due_date || null,
         estimate_hours: values.estimate_hours ? Number(values.estimate_hours) : null,
         label_ids: labelIds,
@@ -117,6 +128,7 @@ export function TaskDialog({
       void queryClient.invalidateQueries({ queryKey: queryKeys.task(saved.id) });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       void queryClient.invalidateQueries({ queryKey: queryKeys.project(projectId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.milestones(projectId) });
       toast.success(task ? "Görev güncellendi" : "Görev oluşturuldu");
       onClose();
     },
@@ -198,6 +210,17 @@ export function TaskDialog({
 
           <Field label="Teslim tarihi" htmlFor="task-due">
             <Input id="task-due" type="date" {...register("due_date")} />
+          </Field>
+
+          <Field label="Milestone" htmlFor="task-milestone">
+            <Select id="task-milestone" {...register("milestone_id")}>
+              <option value="">Atanmadı</option>
+              {milestones.map((milestone) => (
+                <option key={milestone.id} value={milestone.id}>
+                  {milestone.title}
+                </option>
+              ))}
+            </Select>
           </Field>
 
           <Field label="Tahmini süre (saat)" htmlFor="task-estimate" error={errors.estimate_hours?.message}>
