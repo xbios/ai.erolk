@@ -335,3 +335,19 @@ export interface ServiceInput {
   interval_seconds?: number;
   is_active?: boolean;
 }
+
+export interface TelegramStatus {
+  configured: boolean;
+  bot_username: string | null;
+  linked: boolean;
+  telegram_username: string | null;
+  notifications_enabled: boolean;
+  linked_at: string | null;
+}
+
+export interface TelegramLinkCode {
+  code: string;
+  expires_at: string;
+  start_command: string;
+  deep_link: string | null;
+}

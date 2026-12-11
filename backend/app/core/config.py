@@ -35,6 +35,16 @@ class Settings(BaseSettings):
     upload_dir: str = "uploads"
     upload_max_size_mb: int = 25
 
+    # Telegram botu: token boşsa bot devre dışıdır (BotFather'dan alınır).
+    telegram_bot_token: str = ""
+    telegram_poll_timeout_seconds: int = 25
+    telegram_delivery_seconds: int = 5
+    telegram_link_code_minutes: int = 10
+
+    @property
+    def telegram_enabled(self) -> bool:
+        return bool(self.telegram_bot_token.strip())
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

@@ -1,5 +1,6 @@
 """Bildirim üretimi ve bahsetme (mention) çözümleme yardımcıları."""
 
+from sqlalchemy import func
 from sqlmodel import Session, select
 
 from app.models.notification import Notification, NotificationType
@@ -34,6 +35,14 @@ def notify(
     )
     session.add(notification)
     return notification
+
+
+def latest_notification_id(session: Session, user_id: int) -> int:
+    """Kullanıcının en yeni bildiriminin kimliği (Telegram teslim imleci için)."""
+    latest = session.exec(
+        select(func.max(Notification.id)).where(Notification.user_id == user_id)
+    ).one()
+    return latest or 0
 
 
 def project_members(session: Session, project: Project) -> list[User]:

@@ -34,4 +34,5 @@ export const queryKeys = {
   unreadNotifications: ["notifications", "unread-count"] as const,
   dashboard: (projectId?: number) => ["dashboard", projectId ?? "all"] as const,
   users: ["users"] as const,
+  telegram: ["telegram"] as const,
 };

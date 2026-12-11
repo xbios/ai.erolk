@@ -13,6 +13,7 @@ from app.api.routes import (
     projects,
     services,
     tasks,
+    telegram,
     tracking,
     users,
 )
@@ -29,4 +30,5 @@ api_router.include_router(tracking.router)
 api_router.include_router(comments.router)
 api_router.include_router(services.router)
 api_router.include_router(notifications.router)
+api_router.include_router(telegram.router)
 api_router.include_router(dashboard.router)

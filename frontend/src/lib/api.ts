@@ -25,6 +25,8 @@ import type {
   TaskInput,
   TaskPriority,
   TaskStatus,
+  TelegramLinkCode,
+  TelegramStatus,
   TimeEntry,
   TimeEntryInput,
   User,
@@ -287,6 +289,14 @@ export const api = {
     markRead: (id: number) =>
       request<AppNotification>(`/notifications/${id}/read`, { method: "PATCH" }),
     markAllRead: () => request<void>("/notifications/read-all", { method: "POST" }),
+  },
+
+  telegram: {
+    status: () => request<TelegramStatus>("/telegram"),
+    createLinkCode: () => request<TelegramLinkCode>("/telegram/link-code", { method: "POST" }),
+    update: (input: { notifications_enabled: boolean }) =>
+      request<TelegramStatus>("/telegram", { method: "PATCH", body: body(input) }),
+    unlink: () => request<void>("/telegram", { method: "DELETE" }),
   },
 
   services: {

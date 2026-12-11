@@ -36,6 +36,7 @@ Tasarım ilkeleri:
 | Panel | Metrik kartları, durum/öncelik dağılımı, 7 günlük tamamlama grafiği, yaklaşan teslimler | 1 ✅ |
 | Arama | Proje içi görev araması (başlık/açıklama), `⌘K` komut paleti | 1 ✅ |
 | Bildirim | Uygulama içi bildirim: bahsetme, atama, yorum; okundu durumu | 2 ✅ |
+| Telegram | Hesap bağlama, bildirim teslimi, görev/servis komutları | 2 ✅ |
 | Proje bağlamı | Genel bakış özeti, bağlantılar (depo/ortam/doküman), Markdown notlar | 1 ✅ |
 | Yol haritası | Teslim tarihli milestone, otomatik ilerleme, burndown | 1 ✅ (ek) |
 | Sürüm kaydı | Ortam, durum, commit/tag, notlar | 1 ✅ (ek) |
@@ -159,6 +160,7 @@ User ──< ProjectMember >── Project ──< Task ──< Comment
 | `projectnote` | title, body (Markdown), author_id, updated_at |
 | `monitoredservice` | name, url, method, expected_status, interval_seconds, last_status, last_latency_ms |
 | `servicecheck` | service_id, status_code, latency_ms, ok, error, checked_at |
+| `telegramlink` | user_id (unique), chat_id (unique, BigInteger), link_code + code_expires_at, notifications_enabled, last_notification_id (teslim imleci) |
 
 Durumlar:
 
@@ -196,6 +198,7 @@ Tümü `/api` altında; şema `/api/openapi.json`, doküman `/api/docs`.
 | Notlar | `GET/POST /projects/{id}/notes`, `PATCH/DELETE /projects/{id}/notes/{note_id}` |
 | İzleme | `GET/POST /projects/{id}/services`, `PATCH/DELETE /services/{id}`, `POST /services/{id}/check`, `GET /services/{id}/checks`, `GET /services/{id}/history`, `GET /services` |
 | Panel | `GET /dashboard/overview?project_id=` |
+| Telegram | `GET/PATCH/DELETE /telegram`, `POST /telegram/link-code` |
 
 Kimlik doğrulama: `Authorization: Bearer <token>` (12 saat).
 
@@ -240,7 +243,7 @@ sürüm kaydı, görev bağımlılığı, checklist ve süre takibi.
 
 **Faz 2 — Ürünleşme (devam ediyor).**
 Tamamlanan: `⌘K` komut paleti · uygulama içi bildirimler (bahsetme/atama/yorum) · milestone +
-burndown · sürüm kaydı · görev bağımlılığı · checklist ve süre takibi.
+burndown · sürüm kaydı · görev bağımlılığı · checklist ve süre takibi · Telegram botu.
 Kalan: dosya eki · sprint kapasitesi/velocity · Alembic migration'ları · rol bazlı ince yetkiler ·
 sayfalama · N+1 sorgu optimizasyonu · CI.
 
@@ -259,6 +262,8 @@ denetim dışa aktarma · çok kiracılı yapı · gözlemlenebilirlik (OpenTele
 | Senkron SQLModel | Yeterli trafik için basit; async I/O yok | Gerekirse `AsyncSession` |
 | Görev listesi N+1 sorgu | Küçük veri setinde yeterli, kod okunabilir | `selectinload` optimizasyonu |
 | Zamanlayıcı uygulama içinde | Ek servis yok; tek instance varsayımı | ARQ/Celery worker |
+| Telegram long-polling (uygulama içinde) | Public URL/webhook gerekmez; tek instance, bildirimler ≤5 sn gecikmeli | Ölçekte webhook + kuyruk |
+| Telegram teslimi imleçle | `notification` tablosuna dokunmaz, yeniden başlatmada kayıp yok | — |
 | Demo seed varsayılan açık | İlk deneyim hızlı | `SEED_DEMO_DATA=false` |
 | Etiketler proje bazlı | Basit ve yeterli | Global etiket havuzu |
 

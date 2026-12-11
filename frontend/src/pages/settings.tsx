@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { BookOpen, LogOut, Server, ShieldCheck } from "lucide-react";
 import { PageHeader } from "../components/page-header";
+import { TelegramCard } from "../components/telegram-card";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader } from "../components/ui/card";
 import { Avatar } from "../components/ui/misc";
@@ -94,6 +95,8 @@ export function SettingsPage() {
             </CardContent>
           </Card>
         </div>
+
+        <TelegramCard />
 
         <Card className="lg:col-span-3">
           <CardHeader

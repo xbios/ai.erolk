@@ -23,6 +23,9 @@ React + TypeScript arayüz, FastAPI + SQLModel API, tek komutla ayağa kalkan bi
 - **Checklist ve süre takibi** — görev içi alt adımlar, tahmini/gerçekleşen saat ve zaman kayıtları.
 - **Komut paleti** — `Ctrl/⌘ K` ile proje, görev ve sayfa araması; görevden doğrudan detaya gitme.
 - **Bildirimler** — bahsetme (`@Ad Soyad`), görev ataması ve yorum bildirimleri; okundu işaretleme.
+- **Telegram botu** — hesap Ayarlar'dan tek kullanımlık kodla bağlanır; bildirimler Telegram'a
+  da gönderilir, `/gorevler`, `/yeni`, `/durum`, `/tamam`, `/servisler` gibi komutlarla görevler
+  sohbetten yönetilir (long-polling: webhook/public URL gerekmez).
 - **Servis izleme** — düzenlenebilir/duraklatılabilir HTTP kontrolleri, 24s uptime, 24s/7g/30g
   gecikme grafiği, art arda başarısız kontrol ve iyileşme bildirimleri.
 - **Panel** — açık görevler, tamamlanma oranı, geciken işler, haftalık akış grafiği, durum dağılımı.
@@ -103,6 +106,7 @@ Backend'e özel komutlar `backend/` içinde `uv run ...` ile çalıştırılır.
 │  │  ├─ models/         # SQLModel tabloları
 │  │  ├─ schemas/        # API sözleşmeleri
 │  │  ├─ services/       # aktivite, izleme döngüsü, serileştirme
+│  │  ├─ telegram/       # bot: komutlar, bildirim teslimi, long-polling döngüsü
 │  │  └─ main.py
 │  ├─ tests/             # 30 API testi
 │  └─ pyproject.toml
@@ -140,6 +144,7 @@ Tüm uç noktalar `/api` altında; şema `/api/openapi.json`.
 | Notlar | `GET/POST /projects/{id}/notes`, `PATCH/DELETE /projects/{id}/notes/{note_id}` |
 | İzleme | `GET/POST /projects/{id}/services`, `PATCH/DELETE /services/{id}`, `POST /services/{id}/check`, `GET /services/{id}/checks`, `GET /services/{id}/history?hours=24` |
 | Panel | `GET /dashboard/overview?project_id=` |
+| Telegram | `GET/PATCH/DELETE /telegram`, `POST /telegram/link-code` |
 
 Kimlik doğrulama: `Authorization: Bearer <token>` (12 saat geçerli).
 
@@ -156,6 +161,9 @@ Kimlik doğrulama: `Authorization: Bearer <token>` (12 saat geçerli).
 | `SEED_DEMO_DATA` | `true` | Demo veri |
 | `MONITORING_ENABLED` | `true` | Arka plan sağlık kontrolleri |
 | `MONITORING_TICK_SECONDS` | `30` | Kontrol döngüsü aralığı |
+| `TELEGRAM_BOT_TOKEN` | boş | BotFather token'ı; boşsa bot kapalı |
+| `TELEGRAM_DELIVERY_SECONDS` | `5` | Bildirimlerin Telegram'a gönderim aralığı |
+| `TELEGRAM_LINK_CODE_MINUTES` | `10` | Bağlantı kodunun geçerlilik süresi |
 
 PostgreSQL ile çalıştırmak için:
 
@@ -187,6 +195,8 @@ Testler ayrı bir SQLite dosyası (`.test-artifacts/`) kullanır; `seed` ve izle
   Alembic'e geçilecek.
 - JWT `localStorage`'da tutulur; üretim öncesi httpOnly cookie + refresh token önerilir.
 - Zamanlanmış izleme döngüsü uygulama süreci içinde çalışır (tek instance varsayımı).
+- Telegram botu da API süreci içinde long-polling yapar: aynı token ile yalnızca tek bir API
+  süreci çalışmalı, botta webhook tanımlı olmamalıdır (aksi halde Telegram 409 döner).
 - Servis izleme yalnızca genel IP adreslerine çözülmüş hedeflere istek atar; IP'ye sabitlenmiş
   bağlantı kullanır, yönlendirmeleri yeniden doğrular ve ortam proxy'lerini devre dışı bırakır.
 

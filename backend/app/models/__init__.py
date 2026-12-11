@@ -21,6 +21,7 @@ from app.models.task import (
     TaskPriority,
     TaskStatus,
 )
+from app.models.telegram import TelegramLink
 from app.models.tracking import TaskChecklistItem, TimeEntry
 from app.models.user import User
 
@@ -51,6 +52,7 @@ __all__ = [
     "TaskLabelLink",
     "TaskPriority",
     "TaskStatus",
+    "TelegramLink",
     "TimeEntry",
     "User",
 ]

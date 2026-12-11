@@ -1,4 +1,4 @@
-"""Test ortamı: ayrı SQLite dosyası, seed ve izleme döngüsü kapalı."""
+"""Test ortamı: ayrı SQLite dosyası, seed, izleme döngüsü ve Telegram botu kapalı."""
 
 import os
 from pathlib import Path
@@ -11,6 +11,8 @@ for stale in _TEST_DIR.glob("test.db*"):
 os.environ["DATABASE_URL"] = f"sqlite:///{(_TEST_DIR / 'test.db').as_posix()}"
 os.environ["SEED_DEMO_DATA"] = "false"
 os.environ["MONITORING_ENABLED"] = "false"
+# .env icindeki gercek token testlerde botu baslatmasin.
+os.environ["TELEGRAM_BOT_TOKEN"] = ""
 os.environ["SECRET_KEY"] = "test-secret-key-that-is-long-enough-for-hs256"
 os.environ["ENVIRONMENT"] = "test"
 
