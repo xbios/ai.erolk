@@ -12,17 +12,53 @@ def ensure_legacy_columns(engine: Engine) -> None:
     inspector = inspect(engine)
     tables = set(inspector.get_table_names())
 
-    if "task" not in tables:
-        return
-
-    columns = {column["name"] for column in inspector.get_columns("task")}
-    if "milestone_id" in columns:
-        return
-
     with engine.begin() as connection:
-        connection.execute(
-            text("ALTER TABLE task ADD COLUMN milestone_id INTEGER REFERENCES milestone(id)")
-        )
-        connection.execute(
-            text("CREATE INDEX IF NOT EXISTS ix_task_milestone_id ON task (milestone_id)")
-        )
+        if "task" in tables:
+            task_columns = {column["name"] for column in inspector.get_columns("task")}
+            if "milestone_id" not in task_columns:
+                connection.execute(
+                    text(
+                        "ALTER TABLE task ADD COLUMN milestone_id INTEGER REFERENCES milestone(id)"
+                    )
+                )
+                connection.execute(
+                    text("CREATE INDEX IF NOT EXISTS ix_task_milestone_id ON task (milestone_id)")
+                )
+
+        if "monitoredservice" in tables:
+            service_columns = {
+                column["name"] for column in inspector.get_columns("monitoredservice")
+            }
+            if "consecutive_failures" not in service_columns:
+                connection.execute(
+                    text(
+                        "ALTER TABLE monitoredservice ADD COLUMN "
+                        "consecutive_failures INTEGER NOT NULL DEFAULT 0"
+                    )
+                )
+            if "alert_active" not in service_columns:
+                connection.execute(
+                    text(
+                        "ALTER TABLE monitoredservice ADD COLUMN "
+                        "alert_active BOOLEAN NOT NULL DEFAULT FALSE"
+                    )
+                )
+
+        if "servicecheck" in tables:
+            connection.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_servicecheck_service_checked "
+                    "ON servicecheck (service_id, checked_at)"
+                )
+            )
+
+        if engine.dialect.name == "postgresql":
+            enum_types = {item["name"]: item for item in inspector.get_enums()}
+            enum_type = enum_types.get("notificationtype")
+            if enum_type is not None:
+                labels = set(enum_type["labels"])
+                for label in ("SERVICE_DOWN", "SERVICE_RECOVERED"):
+                    if label not in labels:
+                        connection.execute(
+                            text(f"ALTER TYPE notificationtype ADD VALUE '{label}'")
+                        )

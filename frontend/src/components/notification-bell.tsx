@@ -1,7 +1,14 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { AtSign, Bell, CheckCheck, MessageSquare, UserCheck } from "lucide-react";
+import {
+  Activity,
+  AtSign,
+  Bell,
+  CheckCheck,
+  MessageSquare,
+  UserCheck,
+} from "lucide-react";
 import { api } from "../lib/api";
 import { queryKeys } from "../lib/query";
 import type { AppNotification, NotificationType } from "../lib/types";
@@ -12,12 +19,16 @@ const ICONS: Record<NotificationType, React.ElementType> = {
   mention: AtSign,
   assigned: UserCheck,
   comment: MessageSquare,
+  service_down: Activity,
+  service_recovered: Activity,
 };
 
 const TONES: Record<NotificationType, string> = {
   mention: "bg-violet-50 text-violet-600",
   assigned: "bg-sky-50 text-sky-600",
   comment: "bg-indigo-50 text-indigo-600",
+  service_down: "bg-rose-50 text-rose-600",
+  service_recovered: "bg-emerald-50 text-emerald-600",
 };
 
 export function NotificationBell() {
@@ -109,7 +120,7 @@ export function NotificationBell() {
                   <Bell className="mx-auto h-5 w-5 text-slate-300" />
                   <p className="mt-2 text-xs font-medium text-slate-600">Bildirim yok</p>
                   <p className="mt-0.5 text-[11px] text-slate-400">
-                    Bahsedildiğinde veya görev atandığında burada görünür.
+                    Bahsedilme, görev ataması ve servis uyarıları burada görünür.
                   </p>
                 </div>
               ) : (

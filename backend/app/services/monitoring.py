@@ -5,9 +5,12 @@ Not: Faz 1'de kontrol döngüsü uygulama süreci içinde çalışır (tek insta
 """
 
 import asyncio
+import ipaddress
 import logging
+import socket
 import time
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 from sqlmodel import Session, select
@@ -15,11 +18,83 @@ from sqlmodel import Session, select
 from app.core.config import settings
 from app.core.security import utcnow
 from app.db.session import engine
+from app.models.notification import Notification, NotificationType
+from app.models.project import Project
 from app.models.service import MonitoredService, ServiceCheck, ServiceStatus
+from app.models.user import User
+from app.services.notifications import project_members
 
 logger = logging.getLogger("devtrack.monitoring")
 
 DEGRADED_LATENCY_MS = 2000
+ALERT_FAILURE_THRESHOLD = 2
+MAX_REDIRECTS = 5
+
+
+async def _resolve_public_ip(url: str) -> str:
+    parsed = urlsplit(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("Only HTTP(S) monitor targets are allowed")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("Monitor URLs cannot include credentials")
+
+    hostname = parsed.hostname
+    try:
+        literal_address = ipaddress.ip_address(hostname)
+    except ValueError:
+        addresses = await asyncio.to_thread(
+            socket.getaddrinfo,
+            hostname,
+            parsed.port or (443 if parsed.scheme == "https" else 80),
+            type=socket.SOCK_STREAM,
+        )
+        resolved = {ipaddress.ip_address(item[4][0].split("%", maxsplit=1)[0]) for item in addresses}
+    else:
+        resolved = {literal_address}
+
+    if not resolved or any(not address.is_global for address in resolved):
+        raise ValueError("Monitor target must resolve only to public IP addresses")
+    return str(sorted(resolved, key=lambda address: (address.version, int(address)))[0])
+
+
+async def _request_monitor_target(method: str, url: str) -> int:
+    current_url = url
+    current_method = method
+
+    for redirect_count in range(MAX_REDIRECTS + 1):
+        public_ip = await _resolve_public_ip(current_url)
+        parsed_url = httpx.URL(current_url)
+        pinned_url = parsed_url.copy_with(host=public_ip)
+        headers = {"Host": parsed_url.netloc.decode("ascii")}
+        extensions = {}
+        try:
+            ipaddress.ip_address(parsed_url.host)
+        except ValueError:
+            extensions["sni_hostname"] = parsed_url.raw_host
+
+        async with httpx.AsyncClient(
+            timeout=settings.monitoring_timeout_seconds,
+            follow_redirects=False,
+            trust_env=False,
+        ) as client, client.stream(
+            current_method,
+            pinned_url,
+            headers=headers,
+            extensions=extensions,
+        ) as response:
+            status_code = response.status_code
+            location = response.headers.get("location")
+
+        if status_code not in {301, 302, 303, 307, 308} or not location:
+            return status_code
+        if redirect_count == MAX_REDIRECTS:
+            raise ValueError("Monitor target exceeded the redirect limit")
+
+        current_url = urljoin(current_url, location)
+        if status_code == 303 or (status_code in {301, 302} and current_method != "HEAD"):
+            current_method = "GET"
+
+    raise ValueError("Monitor target exceeded the redirect limit")
 
 
 def _as_aware(value: datetime | None) -> datetime | None:
@@ -35,11 +110,7 @@ async def check_service(session: Session, service: MonitoredService) -> ServiceC
     error: str | None = None
 
     try:
-        async with httpx.AsyncClient(
-            timeout=settings.monitoring_timeout_seconds, follow_redirects=True
-        ) as client:
-            response = await client.request(service.method, service.url)
-        status_code = response.status_code
+        status_code = await _request_monitor_target(service.method, service.url)
         ok = status_code == service.expected_status
         if not ok:
             error = f"Beklenen durum kodu {service.expected_status}, alınan {status_code}"
@@ -74,11 +145,60 @@ async def check_service(session: Session, service: MonitoredService) -> ServiceC
     service.last_latency_ms = latency_ms
     service.last_error = error
 
+    if ok:
+        service.consecutive_failures = 0
+        if service.alert_active:
+            _notify_project_members(
+                session,
+                service,
+                NotificationType.SERVICE_RECOVERED,
+                f'"{service.name}" servisi yeniden yanıt veriyor.',
+            )
+            service.alert_active = False
+    else:
+        service.consecutive_failures += 1
+        if service.consecutive_failures >= ALERT_FAILURE_THRESHOLD and not service.alert_active:
+            _notify_project_members(
+                session,
+                service,
+                NotificationType.SERVICE_DOWN,
+                f'"{service.name}" servisi art arda {service.consecutive_failures} kontrolde başarısız oldu.',
+            )
+            service.alert_active = True
+
     session.add(check)
     session.add(service)
     session.commit()
     session.refresh(check)
     return check
+
+
+def _notify_project_members(
+    session: Session,
+    service: MonitoredService,
+    notification_type: NotificationType,
+    message: str,
+) -> None:
+    project = session.get(Project, service.project_id)
+    if project is None:
+        logger.error("Cannot alert for service %s: project %s not found", service.id, service.project_id)
+        return
+
+    actor = session.get(User, project.owner_id)
+    if actor is None:
+        logger.error("Cannot alert for service %s: project owner %s not found", service.id, project.owner_id)
+        return
+
+    for member in project_members(session, project):
+        session.add(
+            Notification(
+                user_id=member.id or 0,
+                actor_id=actor.id or 0,
+                project_id=project.id or 0,
+                type=notification_type,
+                message=message,
+            )
+        )
 
 
 def _is_due(service: MonitoredService, now: datetime) -> bool:

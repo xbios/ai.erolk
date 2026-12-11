@@ -38,13 +38,28 @@ def test_link_crud_validation_and_activity(client, auth, project):
     assert updated.json()["label"] == "Depo (GitHub)"
     assert updated.json()["kind"] == "ci"
 
-    # Yalnızca http(s) adresleri kabul edilir.
+    # Web bağlantıları yalnızca http(s) olabilir.
     invalid = client.post(
         f"/api/projects/{project['id']}/links",
         json={"label": "Kötü", "url": "ftp://example.com"},
         headers=headers,
     )
     assert invalid.status_code == 422
+
+    local_repo = client.post(
+        f"/api/projects/{project['id']}/links",
+        json={"label": "Yerel depo", "url": "local-folder://devtrack", "kind": "local"},
+        headers=headers,
+    )
+    assert local_repo.status_code == 201, local_repo.text
+    assert local_repo.json()["kind"] == "local"
+
+    invalid_local_repo = client.post(
+        f"/api/projects/{project['id']}/links",
+        json={"label": "Hatalı yerel depo", "url": "local-folder://devtrack", "kind": "repo"},
+        headers=headers,
+    )
+    assert invalid_local_repo.status_code == 422
 
     blank_label = client.post(
         f"/api/projects/{project['id']}/links",
@@ -60,6 +75,10 @@ def test_link_crud_validation_and_activity(client, auth, project):
 
     deleted = client.delete(f"/api/projects/{project['id']}/links/{link['id']}", headers=headers)
     assert deleted.status_code == 204
+    deleted_local = client.delete(
+        f"/api/projects/{project['id']}/links/{local_repo.json()['id']}", headers=headers
+    )
+    assert deleted_local.status_code == 204
     assert client.get(f"/api/projects/{project['id']}/links", headers=headers).json() == []
 
 

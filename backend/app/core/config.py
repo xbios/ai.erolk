@@ -23,8 +23,8 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./devtrack.db"
 
-    # Virgülle ayrılmış liste: "http://localhost:5173,http://127.0.0.1:5173"
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    # Virgülle ayrılmış liste: "http://localhost:3000,http://127.0.0.1:3000"
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     seed_demo_data: bool = True
     monitoring_enabled: bool = True

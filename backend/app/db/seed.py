@@ -45,7 +45,7 @@ npm run install:all
 npm run dev
 ```
 
-- Arayüz: http://localhost:5173
+- Arayüz: http://localhost:3000
 - API dokümanı: http://localhost:8000/api/docs
 
 ## Ortam değişkenleri

@@ -14,15 +14,17 @@ React + TypeScript arayüz, FastAPI + SQLModel API, tek komutla ayağa kalkan bi
 - **Proje yönetimi** — proje anahtarı, ekip üyeleri ve roller (`owner / admin / member / viewer`).
 - **Proje genel bakışı** — "benim işlerim", gecikenler, yaklaşan teslimler, servis sağlığı ve son
   hareketler tek ekranda; proje açıldığında varsayılan sekme.
-- **Bağlantılar ve notlar** — depo/staging/doküman bağlantıları tek tıkla; Markdown destekli proje
-  notları (kurulum, mimari kararlar) proje hafızası olarak saklanır.
+- **Bağlantılar ve notlar** — depo/staging/doküman bağlantıları tek tıkla; yerel depo klasörleri
+  proje bağlantısı olarak seçilebilir (tarayıcı güvenliği nedeniyle yalnızca klasör adı kaydedilir);
+  Markdown destekli proje notları (kurulum, mimari kararlar) proje hafızası olarak saklanır.
 - **Yol haritası** — teslim tarihli milestone'lar, otomatik ilerleme ve burndown grafiği.
 - **Sürüm kaydı** — ortam (development/staging/production), durum, commit ve notlarla deploy geçmişi.
 - **Bağımlılıklar** — görevler arası "engel" zinciri, panoda kilit göstergesi ve döngü koruması.
 - **Checklist ve süre takibi** — görev içi alt adımlar, tahmini/gerçekleşen saat ve zaman kayıtları.
 - **Komut paleti** — `Ctrl/⌘ K` ile proje, görev ve sayfa araması; görevden doğrudan detaya gitme.
 - **Bildirimler** — bahsetme (`@Ad Soyad`), görev ataması ve yorum bildirimleri; okundu işaretleme.
-- **Servis izleme** — HTTP sağlık kontrolleri, gecikme, 24 saatlik uptime, manuel + zamanlanmış kontrol.
+- **Servis izleme** — düzenlenebilir/duraklatılabilir HTTP kontrolleri, 24s uptime, 24s/7g/30g
+  gecikme grafiği, art arda başarısız kontrol ve iyileşme bildirimleri.
 - **Panel** — açık görevler, tamamlanma oranı, geciken işler, haftalık akış grafiği, durum dağılımı.
 - **Kimlik doğrulama** — JWT (Bearer) + Argon2 parola hash'leme, korumalı rotalar.
 - **Demo veri** — ilk açılışta örnek projeler, görevler, yorumlar ve servisler.
@@ -62,7 +64,7 @@ Copy-Item backend/.env.example backend/.env
 npm run dev
 ```
 
-- Arayüz: <http://localhost:5173>
+- Arayüz: <http://localhost:3000>
 - API dokümanı (Swagger): <http://localhost:8000/api/docs>
 - Sağlık kontrolü: <http://localhost:8000/api/health>
 
@@ -79,7 +81,7 @@ demo@devtrack.dev / demo1234
 
 | Komut | Açıklama |
 | --- | --- |
-| `npm run dev` | API (`:8000`) + Vite (`:5173`) birlikte |
+| `npm run dev` | API (`:8000`) + Vite (`:3000`) birlikte |
 | `npm run dev:api` | Yalnızca FastAPI (auto-reload) |
 | `npm run dev:web` | Yalnızca Vite |
 | `npm run build` | Üretim derlemesi (`frontend/dist`) |
@@ -136,7 +138,7 @@ Tüm uç noktalar `/api` altında; şema `/api/openapi.json`.
 | Aktivite | `GET /projects/{id}/activity` |
 | Bağlantılar | `GET/POST /projects/{id}/links`, `PATCH/DELETE /projects/{id}/links/{link_id}` |
 | Notlar | `GET/POST /projects/{id}/notes`, `PATCH/DELETE /projects/{id}/notes/{note_id}` |
-| İzleme | `GET/POST /projects/{id}/services`, `PATCH/DELETE /services/{id}`, `POST /services/{id}/check` |
+| İzleme | `GET/POST /projects/{id}/services`, `PATCH/DELETE /services/{id}`, `POST /services/{id}/check`, `GET /services/{id}/checks`, `GET /services/{id}/history?hours=24` |
 | Panel | `GET /dashboard/overview?project_id=` |
 
 Kimlik doğrulama: `Authorization: Bearer <token>` (12 saat geçerli).
@@ -150,7 +152,7 @@ Kimlik doğrulama: `Authorization: Bearer <token>` (12 saat geçerli).
 | `SECRET_KEY` | geliştirme anahtarı | **Üretimde değiştirin** |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `720` | Token ömrü |
 | `DATABASE_URL` | `sqlite:///./devtrack.db` | PostgreSQL için `postgresql+psycopg://...` |
-| `CORS_ORIGINS` | `http://localhost:5173,...` | Virgülle ayrılmış liste |
+| `CORS_ORIGINS` | `http://localhost:3000,...` | Virgülle ayrılmış liste |
 | `SEED_DEMO_DATA` | `true` | Demo veri |
 | `MONITORING_ENABLED` | `true` | Arka plan sağlık kontrolleri |
 | `MONITORING_TICK_SECONDS` | `30` | Kontrol döngüsü aralığı |
@@ -185,6 +187,7 @@ Testler ayrı bir SQLite dosyası (`.test-artifacts/`) kullanır; `seed` ve izle
   Alembic'e geçilecek.
 - JWT `localStorage`'da tutulur; üretim öncesi httpOnly cookie + refresh token önerilir.
 - Zamanlanmış izleme döngüsü uygulama süreci içinde çalışır (tek instance varsayımı).
-- Servis izleme kullanıcı tarafından girilen adreslere istek atar; üretimde SSRF koruması eklenmeli.
+- Servis izleme yalnızca genel IP adreslerine çözülmüş hedeflere istek atar; IP'ye sabitlenmiş
+  bağlantı kullanır, yönlendirmeleri yeniden doğrular ve ortam proxy'lerini devre dışı bırakır.
 
 Yol haritası ve ödünleşimler: [PLAN.md](PLAN.md).

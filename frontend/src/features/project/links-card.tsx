@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   BookOpen,
   ExternalLink,
   FolderGit2,
+  FolderOpen,
   GitBranch,
   Link2,
   Palette,
@@ -25,6 +26,7 @@ import { LINK_KIND_META, cn, errorMessage, formatRelative } from "../../lib/util
 
 const KIND_ICON: Record<LinkKind, React.ElementType> = {
   repo: FolderGit2,
+  local: FolderOpen,
   deploy: Rocket,
   docs: BookOpen,
   design: Palette,
@@ -34,6 +36,7 @@ const KIND_ICON: Record<LinkKind, React.ElementType> = {
 
 const KIND_TONE: Record<LinkKind, string> = {
   repo: "bg-slate-100 text-slate-600",
+  local: "bg-sky-50 text-sky-700",
   deploy: "bg-emerald-50 text-emerald-600",
   docs: "bg-indigo-50 text-indigo-600",
   design: "bg-violet-50 text-violet-600",
@@ -49,6 +52,18 @@ function hostOf(url: string): string {
   }
 }
 
+function localFolderName(url: string): string {
+  try {
+    return decodeURIComponent(url.slice("local-folder://".length));
+  } catch {
+    return url;
+  }
+}
+
+type DirectoryPickerWindow = Window & {
+  showDirectoryPicker?: () => Promise<{ name: string }>;
+};
+
 export function LinksCard({
   projectId,
   canEdit,
@@ -57,6 +72,7 @@ export function LinksCard({
   canEdit: boolean;
 }) {
   const queryClient = useQueryClient();
+  const directoryInput = useRef<HTMLInputElement>(null);
   const [editor, setEditor] = useState<{ open: boolean; link: ProjectLink | null }>({
     open: false,
     link: null,
@@ -64,6 +80,7 @@ export function LinksCard({
   const [confirmDelete, setConfirmDelete] = useState<ProjectLink | null>(null);
   const [label, setLabel] = useState("");
   const [url, setUrl] = useState("");
+  const [folderName, setFolderName] = useState("");
   const [kind, setKind] = useState<LinkKind>("repo");
 
   const { data: links = [], isLoading } = useQuery({
@@ -83,6 +100,29 @@ export function LinksCard({
     setLabel(link?.label ?? "");
     setUrl(link?.url ?? "");
     setKind(link?.kind ?? "repo");
+    setFolderName(link?.kind === "local" ? localFolderName(link.url) : "");
+  }
+
+  function setSelectedFolder(name: string) {
+    setFolderName(name);
+    setUrl(`local-folder://${encodeURIComponent(name)}`);
+    setLabel((current) => current.trim() ? current : name);
+  }
+
+  async function chooseLocalFolder() {
+    const picker = (window as DirectoryPickerWindow).showDirectoryPicker;
+    if (!picker) {
+      directoryInput.current?.click();
+      return;
+    }
+
+    try {
+      const directory = await picker.call(window);
+      setSelectedFolder(directory.name);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      toast.error("Yerel klasör seçilemedi.");
+    }
   }
 
   const save = useMutation({
@@ -110,7 +150,9 @@ export function LinksCard({
     onError: (error) => toast.error(errorMessage(error)),
   });
 
-  const valid = label.trim().length > 0 && /^https?:\/\/\S+$/.test(url.trim());
+  const valid =
+    label.trim().length > 0 &&
+    (kind === "local" ? folderName.length > 0 : /^https?:\/\/\S+$/.test(url.trim()));
 
   return (
     <>
@@ -160,6 +202,8 @@ export function LinksCard({
             <ul className="-mx-2 space-y-0.5">
               {links.map((link) => {
                 const Icon = KIND_ICON[link.kind] ?? Link2;
+                const details =
+                  link.kind === "local" ? `Yerel klasör · ${localFolderName(link.url)}` : hostOf(link.url);
                 return (
                   <li
                     key={link.id}
@@ -174,21 +218,32 @@ export function LinksCard({
                     >
                       <Icon className="h-3.5 w-3.5" />
                     </span>
-                    <a
-                      href={link.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="min-w-0 flex-1"
-                      title={link.url}
-                    >
-                      <span className="block truncate text-[13px] font-medium text-slate-800 group-hover:text-indigo-600">
-                        {link.label}
-                      </span>
-                      <span className="block truncate text-[11px] text-slate-400">
-                        {hostOf(link.url)}
-                      </span>
-                    </a>
-                    <ExternalLink className="hidden h-3.5 w-3.5 shrink-0 text-slate-300 group-hover:block" />
+                    {link.kind === "local" ? (
+                      <div className="min-w-0 flex-1" title={details}>
+                        <span className="block truncate text-[13px] font-medium text-slate-800">
+                          {link.label}
+                        </span>
+                        <span className="block truncate text-[11px] text-slate-400">{details}</span>
+                      </div>
+                    ) : (
+                      <a
+                        href={link.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="min-w-0 flex-1"
+                        title={link.url}
+                      >
+                        <span className="block truncate text-[13px] font-medium text-slate-800 group-hover:text-indigo-600">
+                          {link.label}
+                        </span>
+                        <span className="block truncate text-[11px] text-slate-400">
+                          {details}
+                        </span>
+                      </a>
+                    )}
+                    {link.kind !== "local" ? (
+                      <ExternalLink className="hidden h-3.5 w-3.5 shrink-0 text-slate-300 group-hover:block" />
+                    ) : null}
                     {canEdit ? (
                       <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
                         <button
@@ -227,7 +282,7 @@ export function LinksCard({
         open={editor.open}
         onClose={() => setEditor({ open: false, link: null })}
         title={editor.link ? "Bağlantıyı düzenle" : "Bağlantı ekle"}
-        description="Depo, yayın ortamı, doküman veya tasarım adresi."
+        description="GitHub deposu, yerel klasör, yayın ortamı veya doküman bağlantısı ekleyin."
         size="sm"
         footer={
           <>
@@ -245,7 +300,11 @@ export function LinksCard({
             <Select
               id="link-kind"
               value={kind}
-              onChange={(event) => setKind(event.target.value as LinkKind)}
+              onChange={(event) => {
+                setKind(event.target.value as LinkKind);
+                setUrl("");
+                setFolderName("");
+              }}
             >
               {(Object.keys(LINK_KIND_META) as LinkKind[]).map((item) => (
                 <option key={item} value={item}>
@@ -265,21 +324,60 @@ export function LinksCard({
             />
           </Field>
 
-          <Field label="Adres" htmlFor="link-url" hint="http:// veya https:// ile başlamalı">
-            <Input
-              id="link-url"
-              value={url}
-              maxLength={500}
-              placeholder="https://github.com/kullanici/proje"
-              onChange={(event) => setUrl(event.target.value)}
-            />
-          </Field>
+          {kind === "local" ? (
+            <Field
+              label="Yerel klasör"
+              htmlFor="link-folder"
+              hint="Tarayıcı güvenliği nedeniyle klasörün adı kaydedilir; bilgisayarınızdaki dosya yolu paylaşılmaz."
+            >
+              <div className="flex items-center gap-2">
+                <Button
+                  id="link-folder"
+                  type="button"
+                  variant="secondary"
+                  icon={<FolderOpen className="h-4 w-4" />}
+                  onClick={() => void chooseLocalFolder()}
+                >
+                  Klasör seç
+                </Button>
+                <span className="truncate text-sm text-slate-600">
+                  {folderName || "Henüz klasör seçilmedi"}
+                </span>
+              </div>
+              <input
+                ref={(input) => {
+                  directoryInput.current = input;
+                  input?.setAttribute("webkitdirectory", "");
+                }}
+                type="file"
+                hidden
+                multiple
+                onChange={(event) => {
+                  const relativePath = event.currentTarget.files?.[0]?.webkitRelativePath;
+                  if (relativePath) setSelectedFolder(relativePath.split("/")[0]);
+                  event.currentTarget.value = "";
+                }}
+              />
+            </Field>
+          ) : (
+            <>
+              <Field label="Adres" htmlFor="link-url" hint="http:// veya https:// ile başlamalı">
+                <Input
+                  id="link-url"
+                  value={url}
+                  maxLength={500}
+                  placeholder="https://github.com/kullanici/proje"
+                  onChange={(event) => setUrl(event.target.value)}
+                />
+              </Field>
 
-          {url.trim() && !/^https?:\/\/\S+$/.test(url.trim()) ? (
-            <p className="text-xs font-medium text-rose-600">
-              Geçerli bir http(s) adresi girin.
-            </p>
-          ) : null}
+              {url.trim() && !/^https?:\/\/\S+$/.test(url.trim()) ? (
+                <p className="text-xs font-medium text-rose-600">
+                  Geçerli bir http(s) adresi girin.
+                </p>
+              ) : null}
+            </>
+          )}
         </div>
       </Dialog>
 

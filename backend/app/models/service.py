@@ -3,6 +3,7 @@
 from datetime import datetime
 from enum import StrEnum
 
+from sqlalchemy import Index
 from sqlmodel import Field, SQLModel
 
 from app.core.security import utcnow
@@ -32,12 +33,15 @@ class MonitoredService(SQLModel, table=True):
     last_status_code: int | None = Field(default=None)
     last_latency_ms: int | None = Field(default=None)
     last_error: str | None = Field(default=None, max_length=500)
+    consecutive_failures: int = Field(default=0, ge=0)
+    alert_active: bool = Field(default=False)
 
     created_at: datetime = Field(default_factory=utcnow)
 
 
 class ServiceCheck(SQLModel, table=True):
     __tablename__ = "servicecheck"
+    __table_args__ = (Index("ix_servicecheck_service_checked", "service_id", "checked_at"),)
 
     id: int | None = Field(default=None, primary_key=True)
     service_id: int = Field(foreign_key="monitoredservice.id", index=True)

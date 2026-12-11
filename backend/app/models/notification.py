@@ -12,6 +12,8 @@ class NotificationType(StrEnum):
     MENTION = "mention"
     ASSIGNED = "assigned"
     COMMENT = "comment"
+    SERVICE_DOWN = "service_down"
+    SERVICE_RECOVERED = "service_recovered"
 
 
 class Notification(SQLModel, table=True):

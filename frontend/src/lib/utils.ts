@@ -144,6 +144,7 @@ export const ROLE_META: Record<Role, string> = {
 
 export const LINK_KIND_META: Record<LinkKind, string> = {
   repo: "Depo",
+  local: "Yerel depo",
   deploy: "Yayın / ortam",
   docs: "Doküman",
   design: "Tasarım",

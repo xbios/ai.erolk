@@ -1,13 +1,31 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ChevronDown, ExternalLink, RefreshCw, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  ExternalLink,
+  Pause,
+  Pencil,
+  Play,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { ServiceStatusBadge } from "./badges";
+import { ServiceDialog } from "./service-dialog";
 import { api } from "../lib/api";
 import type { Service } from "../lib/types";
-import { cn, errorMessage, formatRelative, SERVICE_META } from "../lib/utils";
+import { cn, errorMessage, formatDate, formatRelative, SERVICE_META } from "../lib/utils";
 
 export function ServiceCard({
   service,
@@ -19,6 +37,8 @@ export function ServiceCard({
   const queryClient = useQueryClient();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [historyHours, setHistoryHours] = useState<24 | 168 | 720>(24);
 
   function invalidate() {
     void queryClient.invalidateQueries({ queryKey: ["services"] });
@@ -30,6 +50,7 @@ export function ServiceCard({
     onSuccess: (result) => {
       invalidate();
       void queryClient.invalidateQueries({ queryKey: ["service-checks", service.id] });
+      void queryClient.invalidateQueries({ queryKey: ["service-history", service.id] });
       if (result.check.ok) {
         toast.success(`${service.name}: ${result.check.status_code} · ${result.check.latency_ms} ms`);
       } else {
@@ -48,9 +69,28 @@ export function ServiceCard({
     onError: (error) => toast.error(errorMessage(error)),
   });
 
+  const toggleActive = useMutation({
+    mutationFn: () => api.services.update(service.id, { is_active: !service.is_active }),
+    onSuccess: () => {
+      invalidate();
+      toast.success(service.is_active ? "Servis duraklatıldı" : "Servis yeniden etkinleştirildi");
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
   const { data: checks = [] } = useQuery({
     queryKey: ["service-checks", service.id],
     queryFn: () => api.services.checks(service.id, 8),
+    enabled: showHistory,
+  });
+
+  const {
+    data: history = [],
+    isLoading: historyLoading,
+    isError: historyError,
+  } = useQuery({
+    queryKey: ["service-history", service.id, historyHours],
+    queryFn: () => api.services.history(service.id, historyHours),
     enabled: showHistory,
   });
 
@@ -132,6 +172,29 @@ export function ServiceCard({
               <Button
                 variant="ghost"
                 size="icon-sm"
+                onClick={() => setEditOpen(true)}
+                title="Servisi düzenle"
+                aria-label="Servisi düzenle"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => toggleActive.mutate()}
+                loading={toggleActive.isPending}
+                title={service.is_active ? "İzlemeyi duraklat" : "İzlemeye devam et"}
+                aria-label={service.is_active ? "İzlemeyi duraklat" : "İzlemeye devam et"}
+              >
+                {service.is_active ? (
+                  <Pause className="h-3.5 w-3.5" />
+                ) : (
+                  <Play className="h-3.5 w-3.5" />
+                )}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
                 onClick={() => check.mutate()}
                 loading={check.isPending}
                 title="Şimdi kontrol et"
@@ -155,6 +218,109 @@ export function ServiceCard({
       {showHistory ? (
         <div className="mt-3 border-t border-slate-100 pt-2">
           <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+            Geçmiş performans
+          </p>
+          <div className="mb-2 flex gap-1">
+            {([
+              { hours: 24, label: "24 saat" },
+              { hours: 168, label: "7 gün" },
+              { hours: 720, label: "30 gün" },
+            ] as const).map((range) => (
+              <button
+                key={range.hours}
+                type="button"
+                aria-pressed={historyHours === range.hours}
+                onClick={() => setHistoryHours(range.hours)}
+                className={cn(
+                  "rounded px-2 py-1 text-[10px] font-medium",
+                  historyHours === range.hours
+                    ? "bg-indigo-50 text-indigo-700"
+                    : "text-slate-500 hover:bg-slate-100",
+                )}
+              >
+                {range.label}
+              </button>
+            ))}
+          </div>
+          {historyLoading ? (
+            <p className="py-8 text-center text-[11px] text-slate-400">Geçmiş yükleniyor…</p>
+          ) : historyError ? (
+            <p className="py-8 text-center text-[11px] text-rose-600">
+              Geçmiş verisi yüklenemedi.
+            </p>
+          ) : history.length === 0 ? (
+            <p className="py-8 text-center text-[11px] text-slate-400">Bu aralıkta kontrol yok.</p>
+          ) : (
+            <div className="h-44 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={history} margin={{ top: 8, right: 4, bottom: 0, left: -20 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eef2f7" />
+                  <XAxis
+                    dataKey="bucket_start"
+                    tickLine={false}
+                    axisLine={false}
+                    tick={{ fontSize: 9, fill: "#94a3b8" }}
+                    tickFormatter={(value: string) =>
+                      formatDate(value, historyHours === 24 ? "HH:mm" : "d MMM")
+                    }
+                  />
+                  <YAxis
+                    yAxisId="uptime"
+                    domain={[0, 100]}
+                    tickLine={false}
+                    axisLine={false}
+                    tick={{ fontSize: 9, fill: "#94a3b8" }}
+                    tickFormatter={(value: number) => `${value}%`}
+                    width={40}
+                  />
+                  <YAxis
+                    yAxisId="latency"
+                    orientation="right"
+                    tickLine={false}
+                    axisLine={false}
+                    tick={{ fontSize: 9, fill: "#94a3b8" }}
+                    tickFormatter={(value: number) => `${value}ms`}
+                    width={48}
+                  />
+                  <Tooltip
+                    labelFormatter={(value) =>
+                      formatDate(String(value), "d MMM yyyy · HH:mm")
+                    }
+                    formatter={(value, name) => [
+                      name === "Uptime" ? `${value}%` : `${value} ms`,
+                      name,
+                    ]}
+                    contentStyle={{
+                      borderRadius: 8,
+                      border: "1px solid #e2e8f0",
+                      fontSize: 11,
+                    }}
+                  />
+                  <Line
+                    yAxisId="uptime"
+                    type="monotone"
+                    dataKey="uptime_percent"
+                    name="Uptime"
+                    stroke="#10b981"
+                    strokeWidth={2}
+                    dot={false}
+                    isAnimationActive={false}
+                  />
+                  <Line
+                    yAxisId="latency"
+                    type="monotone"
+                    dataKey="average_latency_ms"
+                    name="Gecikme"
+                    stroke="#4f46e5"
+                    strokeWidth={2}
+                    dot={false}
+                    isAnimationActive={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+          <p className="mb-1.5 mt-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
             Son kontroller
           </p>
           {checks.length === 0 ? (
@@ -178,6 +344,12 @@ export function ServiceCard({
           )}
         </div>
       ) : null}
+      <ServiceDialog
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        projectId={service.project_id}
+        service={service}
+      />
     </Card>
   );
 }

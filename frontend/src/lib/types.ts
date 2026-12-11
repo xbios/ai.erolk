@@ -58,7 +58,7 @@ export interface Label {
   color: string;
 }
 
-export type LinkKind = "repo" | "deploy" | "docs" | "design" | "ci" | "other";
+export type LinkKind = "repo" | "local" | "deploy" | "docs" | "design" | "ci" | "other";
 
 export interface ProjectLink {
   id: number;
@@ -93,7 +93,12 @@ export interface ProjectNoteInput {
 export type ReleaseEnvironment = "development" | "staging" | "production" | "other";
 export type ReleaseStatus = "planned" | "deployed" | "failed" | "rolled_back";
 
-export type NotificationType = "mention" | "assigned" | "comment";
+export type NotificationType =
+  | "mention"
+  | "assigned"
+  | "comment"
+  | "service_down"
+  | "service_recovered";
 
 export interface AppNotification {
   id: number;
@@ -254,6 +259,13 @@ export interface ServiceCheck {
   ok: boolean;
   error: string | null;
   checked_at: string;
+}
+
+export interface ServiceHistoryPoint {
+  bucket_start: string;
+  check_count: number;
+  uptime_percent: number;
+  average_latency_ms: number | null;
 }
 
 export interface ServiceCheckResult {

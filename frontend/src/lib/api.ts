@@ -19,6 +19,7 @@ import type {
   Service,
   ServiceCheck,
   ServiceCheckResult,
+  ServiceHistoryPoint,
   ServiceInput,
   Task,
   TaskInput,
@@ -299,6 +300,8 @@ export const api = {
     check: (id: number) => request<ServiceCheckResult>(`/services/${id}/check`, { method: "POST" }),
     checks: (id: number, limit = 20) =>
       request<ServiceCheck[]>(`/services/${id}/checks${query({ limit })}`),
+    history: (id: number, hours: number) =>
+      request<ServiceHistoryPoint[]>(`/services/${id}/history${query({ hours })}`),
   },
 
   dashboard: {

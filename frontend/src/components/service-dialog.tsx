@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -7,6 +8,7 @@ import { Dialog } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { Field, Input, Select } from "./ui/form";
 import { api } from "../lib/api";
+import type { Service } from "../lib/types";
 import { errorMessage } from "../lib/utils";
 
 const schema = z.object({
@@ -26,10 +28,12 @@ export function ServiceDialog({
   open,
   onClose,
   projectId,
+  service = null,
 }: {
   open: boolean;
   onClose: () => void;
   projectId: number;
+  service?: Service | null;
 }) {
   const queryClient = useQueryClient();
   const {
@@ -39,28 +43,70 @@ export function ServiceDialog({
     formState: { errors },
   } = useForm<ServiceValues>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      name: "",
-      url: "https://",
-      method: "GET",
-      expected_status: 200,
-      interval_seconds: 300,
-    },
+    defaultValues: service
+      ? {
+          name: service.name,
+          url: service.url,
+          method: service.method,
+          expected_status: service.expected_status,
+          interval_seconds: service.interval_seconds,
+        }
+      : {
+          name: "",
+          url: "https://",
+          method: "GET",
+          expected_status: 200,
+          interval_seconds: 300,
+        },
   });
 
+  useEffect(() => {
+    if (!open) return;
+    reset(
+      service
+        ? {
+            name: service.name,
+            url: service.url,
+            method: service.method,
+            expected_status: service.expected_status,
+            interval_seconds: service.interval_seconds,
+          }
+        : {
+            name: "",
+            url: "https://",
+            method: "GET",
+            expected_status: 200,
+            interval_seconds: 300,
+          },
+    );
+  }, [
+    open,
+    reset,
+    service?.id,
+    service?.name,
+    service?.url,
+    service?.method,
+    service?.expected_status,
+    service?.interval_seconds,
+  ]);
+
   const mutation = useMutation({
-    mutationFn: (values: ServiceValues) =>
-      api.services.create(projectId, {
+    mutationFn: (values: ServiceValues) => {
+      const input = {
         name: values.name,
         url: values.url,
         method: values.method,
         expected_status: values.expected_status,
         interval_seconds: values.interval_seconds,
-      }),
+      };
+      return service
+        ? api.services.update(service.id, input)
+        : api.services.create(projectId, input);
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["services"] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      toast.success("Servis izlemeye alındı");
+      toast.success(service ? "Servis güncellendi" : "Servis izlemeye alındı");
       reset();
       onClose();
     },
@@ -71,8 +117,8 @@ export function ServiceDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title="Servis ekle"
-      description="Uç nokta, aralık ve beklenen durum kodu ile sağlık kontrolü tanımlayın."
+      title={service ? "Servisi düzenle" : "Servis ekle"}
+      description="Uç nokta, aralık ve beklenen durum kodunu tanımlayın."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -82,7 +128,7 @@ export function ServiceDialog({
             loading={mutation.isPending}
             onClick={handleSubmit((values) => mutation.mutate(values))}
           >
-            İzlemeye al
+            {service ? "Değişiklikleri kaydet" : "İzlemeye al"}
           </Button>
         </>
       }

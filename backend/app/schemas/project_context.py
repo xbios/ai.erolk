@@ -3,7 +3,7 @@
 from datetime import datetime
 from urllib.parse import urlparse
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from sqlmodel import SQLModel
 
 from app.models.project_context import LinkKind
@@ -13,8 +13,10 @@ from app.schemas.user import UserBrief
 def _validate_url(value: str) -> str:
     cleaned = value.strip()
     parsed = urlparse(cleaned)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        raise ValueError("Bağlantı http:// veya https:// ile başlamalı")
+    is_web_url = parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+    is_local_folder = parsed.scheme == "local-folder" and bool(parsed.netloc) and not parsed.path
+    if not (is_web_url or is_local_folder):
+        raise ValueError("Geçerli bir http(s) bağlantısı veya yerel klasör seçin")
     return cleaned
 
 
@@ -22,6 +24,13 @@ class ProjectLinkCreate(SQLModel):
     label: str = Field(min_length=1, max_length=60)
     url: str = Field(min_length=8, max_length=500)
     kind: LinkKind = LinkKind.OTHER
+
+    @model_validator(mode="after")
+    def validate_kind_and_url(self) -> "ProjectLinkCreate":
+        is_local_folder = self.url.startswith("local-folder://")
+        if (self.kind == LinkKind.LOCAL) != is_local_folder:
+            raise ValueError("Yerel depo türü için klasör seçin")
+        return self
 
     @field_validator("label")
     @classmethod
@@ -56,6 +65,15 @@ class ProjectLinkUpdate(SQLModel):
     @classmethod
     def validate_url(cls, value: str | None) -> str | None:
         return _validate_url(value) if value is not None else None
+
+    @model_validator(mode="after")
+    def validate_kind_and_url(self) -> "ProjectLinkUpdate":
+        if self.url is None or self.kind is None:
+            return self
+        is_local_folder = self.url.startswith("local-folder://")
+        if (self.kind == LinkKind.LOCAL) != is_local_folder:
+            raise ValueError("Yerel depo türü için klasör seçin")
+        return self
 
 
 class ProjectLinkRead(SQLModel):

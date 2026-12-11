@@ -32,7 +32,7 @@ Tasarım ilkeleri:
 | Görevler | CRUD, 5 durumlu akış, öncelik, atama, etiket, teslim tarihi, tahmin, sıralama | 1 ✅ |
 | Pano | Sürükle-bırak Kanban, liste görünümü, filtreleme/arama | 1 ✅ |
 | İş birliği | Görev yorumları, proje aktivite akışı (denetim izi) | 1 ✅ |
-| İzleme | Servis kaydı, manuel + zamanlanmış HTTP sağlık kontrolü, gecikme/uptime geçmişi | 1 ✅ |
+| İzleme | Servis kaydı/düzenleme, manuel + zamanlanmış kontroller, uptime/gecikme geçmişi, arıza bildirimleri | 1 ✅ |
 | Panel | Metrik kartları, durum/öncelik dağılımı, 7 günlük tamamlama grafiği, yaklaşan teslimler | 1 ✅ |
 | Arama | Proje içi görev araması (başlık/açıklama), `⌘K` komut paleti | 1 ✅ |
 | Bildirim | Uygulama içi bildirim: bahsetme, atama, yorum; okundu durumu | 2 ✅ |
@@ -118,7 +118,7 @@ Katmanlar:
 Geliştirmede iki süreç:
 
 - `:8000` FastAPI (Swagger: `/api/docs`)
-- `:5173` Vite ( `/api` isteklerini 8000'e proxy'ler — CORS derdi yok)
+- `:3000` Vite ( `/api` isteklerini 8000'e proxy'ler — CORS derdi yok)
 
 ---
 
@@ -194,7 +194,7 @@ Tümü `/api` altında; şema `/api/openapi.json`, doküman `/api/docs`.
 | Aktivite | `GET /projects/{id}/activity` |
 | Bağlantılar | `GET/POST /projects/{id}/links`, `PATCH/DELETE /projects/{id}/links/{link_id}` |
 | Notlar | `GET/POST /projects/{id}/notes`, `PATCH/DELETE /projects/{id}/notes/{note_id}` |
-| İzleme | `GET/POST /projects/{id}/services`, `PATCH/DELETE /services/{id}`, `POST /services/{id}/check`, `GET /services/{id}/checks`, `GET /services` |
+| İzleme | `GET/POST /projects/{id}/services`, `PATCH/DELETE /services/{id}`, `POST /services/{id}/check`, `GET /services/{id}/checks`, `GET /services/{id}/history`, `GET /services` |
 | Panel | `GET /dashboard/overview?project_id=` |
 
 Kimlik doğrulama: `Authorization: Bearer <token>` (12 saat).
@@ -245,7 +245,7 @@ Kalan: dosya eki · sprint kapasitesi/velocity · Alembic migration'ları · rol
 sayfalama · N+1 sorgu optimizasyonu · CI.
 
 **Faz 3 — Ölçek ve operasyon.**
-PostgreSQL + Redis · arka plan iş kuyruğu (Celery/ARQ) · uptime SLA + alarm/webhook ·
+PostgreSQL + Redis · arka plan iş kuyruğu (Celery/ARQ) · uptime SLA + webhook ·
 denetim dışa aktarma · çok kiracılı yapı · gözlemlenebilirlik (OpenTelemetry).
 
 ---
@@ -274,7 +274,7 @@ npm run install:all
 # Geliştirme (API + web birlikte)
 npm run dev
 #   API  : http://localhost:8000/api/docs
-#   Web  : http://localhost:5173
+#   Web  : http://localhost:3000
 
 # Test ve build
 npm test

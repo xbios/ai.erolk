@@ -1,15 +1,22 @@
 """İzlenen servisler: kayıt, güncelleme ve sağlık kontrolü."""
 
+import ipaddress
+from datetime import timedelta
+from urllib.parse import urlsplit
+
 from fastapi import APIRouter, HTTPException, Query, status
+from sqlalchemy import Integer, case, cast, func
 from sqlmodel import select
 
 from app.api.deps import CurrentUser, DbSession, get_project_for_user
+from app.core.security import utcnow
 from app.models.project import Project, ProjectMember, Role
 from app.models.service import MonitoredService, ServiceCheck
 from app.schemas.service import (
     ServiceCheckRead,
     ServiceCheckResult,
     ServiceCreate,
+    ServiceHistoryPoint,
     ServiceRead,
     ServiceUpdate,
 )
@@ -22,8 +29,20 @@ router = APIRouter(tags=["services"])
 
 def _validate_url(url: str) -> str:
     cleaned = url.strip()
-    if not cleaned.lower().startswith(("http://", "https://")):
+    parsed = urlsplit(cleaned)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         raise HTTPException(status_code=400, detail="Adres http:// veya https:// ile başlamalı")
+    if parsed.username is not None or parsed.password is not None:
+        raise HTTPException(status_code=400, detail="Adres kullanıcı bilgisi içeremez")
+    hostname = parsed.hostname.rstrip(".").casefold()
+    try:
+        address = ipaddress.ip_address(hostname)
+    except ValueError:
+        address = None
+    if hostname == "localhost" or hostname.endswith(".localhost"):
+        raise HTTPException(status_code=400, detail="Yerel adresler izlemeye alınamaz")
+    if address is not None and not address.is_global:
+        raise HTTPException(status_code=400, detail="Genel ağa açık bir adres girin")
     return cleaned
 
 
@@ -177,6 +196,55 @@ def list_checks(
             checked_at=check.checked_at,
         )
         for check in checks
+    ]
+
+
+@router.get("/services/{service_id}/history", response_model=list[ServiceHistoryPoint])
+def service_history(
+    service_id: int,
+    current_user: CurrentUser,
+    session: DbSession,
+    hours: int = Query(default=24, ge=1, le=720),
+) -> list[ServiceHistoryPoint]:
+    _get_service(session, service_id, current_user)
+    bucket_seconds = 300 if hours <= 24 else 3600
+    checked_at = ServiceCheck.checked_at
+
+    if session.get_bind().dialect.name == "sqlite":
+        epoch = cast(func.strftime("%s", checked_at), Integer)
+        bucket = func.datetime(
+            cast(epoch / bucket_seconds, Integer) * bucket_seconds,
+            "unixepoch",
+        )
+    else:
+        epoch = func.extract("epoch", checked_at)
+        bucket = func.to_timestamp(func.floor(epoch / bucket_seconds) * bucket_seconds)
+
+    rows = session.exec(
+        select(
+            bucket.label("bucket_start"),
+            func.count(ServiceCheck.id).label("check_count"),
+            func.sum(case((ServiceCheck.ok.is_(True), 1), else_=0)).label("success_count"),
+            func.avg(ServiceCheck.latency_ms).label("average_latency_ms"),
+        )
+        .where(
+            ServiceCheck.service_id == service_id,
+            checked_at >= utcnow() - timedelta(hours=hours),
+        )
+        .group_by(bucket)
+        .order_by(bucket)
+    ).all()
+
+    return [
+        ServiceHistoryPoint(
+            bucket_start=row.bucket_start,
+            check_count=row.check_count,
+            uptime_percent=round(row.success_count / row.check_count * 100, 1),
+            average_latency_ms=(
+                round(row.average_latency_ms, 1) if row.average_latency_ms is not None else None
+            ),
+        )
+        for row in rows
     ]
 
 

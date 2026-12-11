@@ -114,7 +114,7 @@ export function SettingsPage() {
               <div>
                 <p className="font-medium text-slate-800">Frontend</p>
                 <p className="mt-0.5 text-slate-500">Vite · React 19 · Tailwind 4</p>
-                <p className="mt-1 font-mono text-[11px] text-slate-400">http://localhost:5173</p>
+                <p className="mt-1 font-mono text-[11px] text-slate-400">http://localhost:3000</p>
               </div>
             </div>
             <div>

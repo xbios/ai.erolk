@@ -14,6 +14,7 @@ from app.core.security import utcnow
 
 class LinkKind(StrEnum):
     REPO = "repo"
+    LOCAL = "local"
     DEPLOY = "deploy"
     DOCS = "docs"
     DESIGN = "design"

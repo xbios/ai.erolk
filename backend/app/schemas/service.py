@@ -35,6 +35,13 @@ class ServiceCheckRead(SQLModel):
     checked_at: datetime
 
 
+class ServiceHistoryPoint(SQLModel):
+    bucket_start: datetime
+    check_count: int
+    uptime_percent: float
+    average_latency_ms: float | None = None
+
+
 class ServiceRead(SQLModel):
     id: int
     project_id: int
