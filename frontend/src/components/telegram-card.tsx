@@ -5,7 +5,7 @@ import { Bell, BellOff, Copy, ExternalLink, Send, Unlink } from "lucide-react";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardHeader } from "./ui/card";
 import { Spinner } from "./ui/misc";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import { queryKeys } from "../lib/query";
 import type { TelegramLinkCode } from "../lib/types";
 import { errorMessage, formatDateTime, parseApiDate } from "../lib/utils";
@@ -24,7 +24,13 @@ export function TelegramCard() {
   const expiresAt = parseApiDate(pending?.expires_at)?.getTime() ?? 0;
   const waiting = pending !== null && expiresAt > Date.now();
 
-  const { data: status, isLoading } = useQuery({
+  const {
+    data: status,
+    isLoading,
+    error,
+    refetch,
+    isFetching,
+  } = useQuery({
     queryKey: queryKeys.telegram,
     queryFn: api.telegram.status,
     // Kod üretildikten sonra bot bağlantıyı tamamlayana kadar durumu yokla.
@@ -87,7 +93,19 @@ export function TelegramCard() {
         description="Bildirimleri Telegram'dan alın, görevlerinizi bot komutlarıyla yönetin."
       />
       <CardContent className="space-y-4 text-xs">
-        {isLoading || !status ? (
+        {error ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-rose-50 p-3 text-rose-800">
+            <p className="leading-relaxed">
+              Telegram durumu alınamadı: {errorMessage(error)}.
+              {error instanceof ApiError && error.status === 404
+                ? " API eski sürümle çalışıyor olabilir; API sürecini yeniden başlatın."
+                : ""}
+            </p>
+            <Button variant="secondary" size="sm" loading={isFetching} onClick={() => refetch()}>
+              Tekrar dene
+            </Button>
+          </div>
+        ) : isLoading || !status ? (
           <Spinner />
         ) : !status.configured ? (
           <p className="rounded-lg bg-amber-50 p-3 leading-relaxed text-amber-800">
