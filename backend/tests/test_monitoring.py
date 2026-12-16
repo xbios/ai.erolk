@@ -145,7 +145,7 @@ def test_service_check_updates_status(client, auth, project, fake_http):
     assert request["kwargs"]["headers"]["Host"] == "example.com"
     assert request["kwargs"]["extensions"]["sni_hostname"] == b"example.com"
 
-    checks = client.get(f"/api/services/{service_id}/checks", headers=headers).json()
+    checks = client.get(f"/api/services/{service_id}/checks", headers=headers).json()["items"]
     assert len(checks) == 1
     assert service_id in [
         item["id"] for item in client.get("/api/services", headers=headers).json()
@@ -189,21 +189,21 @@ def test_service_notifications_after_consecutive_failures_and_recovery(
     first_failure = client.post(f"/api/services/{service_id}/check", headers=headers)
     assert first_failure.status_code == 200
     notifications_url = "/api/notifications"
-    assert client.get(notifications_url, headers=headers).json() == []
+    assert client.get(notifications_url, headers=headers).json()["items"] == []
 
     second_failure = client.post(f"/api/services/{service_id}/check", headers=headers)
     assert second_failure.status_code == 200
-    notifications = client.get(notifications_url, headers=headers).json()
+    notifications = client.get(notifications_url, headers=headers).json()["items"]
     assert [item["type"] for item in notifications] == ["service_down"]
 
     client.post(f"/api/services/{service_id}/check", headers=headers)
-    notifications = client.get(notifications_url, headers=headers).json()
+    notifications = client.get(notifications_url, headers=headers).json()["items"]
     assert [item["type"] for item in notifications] == ["service_down"]
 
     monkeypatch.setattr(_FakeResponse, "status_code", 200)
     recovered = client.post(f"/api/services/{service_id}/check", headers=headers)
     assert recovered.status_code == 200
-    notifications = client.get(notifications_url, headers=headers).json()
+    notifications = client.get(notifications_url, headers=headers).json()["items"]
     assert [item["type"] for item in notifications] == ["service_recovered", "service_down"]
 
 

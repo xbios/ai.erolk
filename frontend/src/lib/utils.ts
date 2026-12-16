@@ -13,6 +13,23 @@ import type {
   TaskStatus,
 } from "./types";
 
+/**
+ * Sayfalı yanıtları tek listeye indirir. İmleçli sayfalar arasında bir öğe yer değiştirirse
+ * (ör. araya taşınan görev) iki kez görünmesin diye kimliğe göre tekilleştirir.
+ */
+export function flattenPages<T extends { id: number }>(pages?: { items: T[] }[]): T[] {
+  const seen = new Set<number>();
+  const result: T[] = [];
+  for (const page of pages ?? []) {
+    for (const item of page.items) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      result.push(item);
+    }
+  }
+  return result;
+}
+
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
 }

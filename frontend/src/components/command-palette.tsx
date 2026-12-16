@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   Activity,
   FolderKanban,
@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { queryKeys } from "../lib/query";
-import { STATUS_META, cn } from "../lib/utils";
+import { STATUS_META, cn, taskCode } from "../lib/utils";
 
 type PaletteItem = {
   id: string;
@@ -48,7 +48,13 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const navigate = useNavigate();
   const location = useLocation();
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [active, setActive] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 200);
+    return () => window.clearTimeout(timer);
+  }, [query]);
 
   const projectId = useMemo(() => {
     const match = /^\/projects\/(\d+)/.exec(location.pathname);
@@ -61,11 +67,18 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     enabled: open,
   });
 
+  // Görev araması sunucuda: başlık, açıklama ve numara (12, DEVT-12) eşleşir; projenin
+  // tüm görevleri yüklenmez.
   const { data: tasks = [] } = useQuery({
-    queryKey: queryKeys.tasks(projectId ?? 0, { view: "palette" }),
-    queryFn: () => api.tasks.list(projectId as number),
+    queryKey: queryKeys.tasks(projectId ?? 0, { view: "palette", q: debouncedQuery }),
+    queryFn: () =>
+      api.tasks.list(projectId as number, { q: debouncedQuery || undefined, limit: 8 }),
+    select: (page) => page.items,
+    placeholderData: keepPreviousData,
     enabled: open && projectId !== null,
   });
+
+  const projectKey = projects.find((project) => project.id === projectId)?.key;
 
   const items = useMemo(() => {
     const list: PaletteItem[] = [...NAVIGATION];
@@ -81,17 +94,6 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       });
     }
 
-    for (const task of tasks) {
-      list.push({
-        id: `task-${task.id}`,
-        label: task.title,
-        hint: STATUS_META[task.status].label,
-        group: "Görevler",
-        icon: ListTodo,
-        to: `/projects/${task.project_id}?task=${task.id}`,
-      });
-    }
-
     if (projectId !== null) {
       list.push({
         id: "action-new-task",
@@ -104,20 +106,37 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     }
 
     return list;
-  }, [projects, tasks, projectId]);
+  }, [projects, projectId]);
+
+  const taskItems = useMemo<PaletteItem[]>(
+    () =>
+      tasks.map((task) => ({
+        id: `task-${task.id}`,
+        label: task.title,
+        hint: projectKey
+          ? `${taskCode(projectKey, task.number)} · ${STATUS_META[task.status].label}`
+          : STATUS_META[task.status].label,
+        group: "Görevler",
+        icon: ListTodo,
+        to: `/projects/${task.project_id}?task=${task.id}`,
+      })),
+    [tasks, projectKey],
+  );
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase("tr");
-    if (!needle) return items.slice(0, 14);
-
-    return items
-      .filter((item) =>
-        `${item.label} ${item.hint ?? ""} ${item.group}`
-          .toLocaleLowerCase("tr")
-          .includes(needle),
-      )
-      .slice(0, 14);
-  }, [items, query]);
+    const local = needle
+      ? items.filter((item) =>
+          `${item.label} ${item.hint ?? ""} ${item.group}`
+            .toLocaleLowerCase("tr")
+            .includes(needle),
+        )
+      : items;
+    // Görevler sunucuda filtrelendi (açıklama/numara eşleşmeleri de dahil); yerelde elenmez.
+    const actions = local.filter((item) => item.group === "Eylemler");
+    const others = local.filter((item) => item.group !== "Eylemler");
+    return [...others.slice(0, 14 - taskItems.length - actions.length), ...taskItems, ...actions];
+  }, [items, taskItems, query]);
 
   const groups = useMemo(() => {
     const map = new Map<string, { item: PaletteItem; index: number }[]>();

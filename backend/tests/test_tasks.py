@@ -31,14 +31,14 @@ def test_task_lifecycle(client, auth, project):
     second = _create_task(client, headers, project["id"], title="İkinci görev")
     assert second["position"] == 1
 
-    listing = client.get(f"/api/projects/{project['id']}/tasks", headers=headers).json()
+    listing = client.get(f"/api/projects/{project['id']}/tasks", headers=headers).json()["items"]
     assert len(listing) == 2
 
     filtered = client.get(
         f"/api/projects/{project['id']}/tasks",
         params={"status": "todo", "q": "kritik"},
         headers=headers,
-    ).json()
+    ).json()["items"]
     assert len(filtered) == 1
     assert filtered[0]["id"] == task["id"]
 
@@ -62,7 +62,9 @@ def test_task_lifecycle(client, auth, project):
     assert done.status_code == 200
     assert done.json()["completed_at"] is not None
 
-    activity = client.get(f"/api/projects/{project['id']}/activity", headers=headers).json()
+    activity = client.get(f"/api/projects/{project['id']}/activity", headers=headers).json()[
+        "items"
+    ]
     actions = [item["action"] for item in activity]
     assert actions.count("task.created") >= 2
     assert "task.status_changed" in actions

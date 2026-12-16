@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { tr } from "date-fns/locale";
@@ -22,7 +22,7 @@ import { Button } from "./ui/button";
 import { Input, Select, Textarea } from "./ui/form";
 import { Avatar, EmptyState, Spinner } from "./ui/misc";
 import { LabelChip, PriorityBadge, StatusBadge } from "./badges";
-import { api } from "../lib/api";
+import { OPEN_TASK_STATUSES, api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { queryKeys } from "../lib/query";
 import type { ChecklistItem, Task, TaskInput, TaskPriority, TaskStatus } from "../lib/types";
@@ -59,6 +59,8 @@ export function TaskDrawer({
   const [commentText, setCommentText] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [blockerToAdd, setBlockerToAdd] = useState("");
+  const [blockerSearch, setBlockerSearch] = useState("");
+  const [blockerQuery, setBlockerQuery] = useState("");
   const [newChecklistItem, setNewChecklistItem] = useState("");
   const [entryHours, setEntryHours] = useState("");
   const [entryNote, setEntryNote] = useState("");
@@ -88,9 +90,22 @@ export function TaskDrawer({
     enabled: taskId !== null,
   });
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => setBlockerQuery(blockerSearch.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [blockerSearch]);
+
+  // Engel adayları: açık görevler, sunucuda aranır (başlık, açıklama veya numara).
   const { data: projectTasks = [] } = useQuery({
-    queryKey: queryKeys.tasks(projectId, { view: "drawer-blockers" }),
-    queryFn: () => api.tasks.list(projectId),
+    queryKey: queryKeys.tasks(projectId, { view: "drawer-blockers", q: blockerQuery }),
+    queryFn: () =>
+      api.tasks.list(projectId, {
+        status: OPEN_TASK_STATUSES,
+        q: blockerQuery || undefined,
+        limit: 50,
+      }),
+    select: (page) => page.items,
+    placeholderData: keepPreviousData,
     enabled: taskId !== null,
   });
 
@@ -239,6 +254,7 @@ export function TaskDrawer({
     setNewChecklistItem("");
     setEntryHours("");
     setEntryNote("");
+    setBlockerSearch("");
   }, [taskId]);
 
   const availableBlockers = task
@@ -559,6 +575,12 @@ export function TaskDrawer({
               </ul>
             )}
 
+            <Input
+              value={blockerSearch}
+              onChange={(event) => setBlockerSearch(event.target.value)}
+              placeholder="Engel ara (başlık veya numara)..."
+              className="mb-2"
+            />
             <Select
               value={blockerToAdd}
               disabled={addDependency.isPending || availableBlockers.length === 0}
@@ -570,7 +592,11 @@ export function TaskDrawer({
               }}
             >
               <option value="">
-                {availableBlockers.length === 0 ? "Eklenecek görev yok" : "Engel ekle..."}
+                {availableBlockers.length === 0
+                  ? blockerQuery
+                    ? "Eşleşen açık görev yok"
+                    : "Eklenecek görev yok"
+                  : "Engel ekle..."}
               </option>
               {availableBlockers.map((candidate) => (
                 <option key={candidate.id} value={candidate.id}>

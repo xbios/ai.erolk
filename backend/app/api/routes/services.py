@@ -12,6 +12,7 @@ from app.api.deps import CurrentUser, DbSession, get_project_for_user
 from app.core.security import utcnow
 from app.models.project import Project, ProjectMember, Role
 from app.models.service import MonitoredService, ServiceCheck
+from app.schemas.pagination import Page
 from app.schemas.service import (
     ServiceCheckRead,
     ServiceCheckResult,
@@ -22,6 +23,7 @@ from app.schemas.service import (
 )
 from app.services.activity import log_activity
 from app.services.monitoring import check_service
+from app.services.pagination import paginate
 from app.services.serializers import service_to_read, service_uptime
 
 router = APIRouter(tags=["services"])
@@ -172,21 +174,24 @@ async def run_check(
     )
 
 
-@router.get("/services/{service_id}/checks", response_model=list[ServiceCheckRead])
+@router.get("/services/{service_id}/checks", response_model=Page[ServiceCheckRead])
 def list_checks(
     service_id: int,
     current_user: CurrentUser,
     session: DbSession,
+    cursor: str | None = Query(default=None, description="Önceki sayfanın `next_cursor` değeri"),
     limit: int = Query(default=30, ge=1, le=200),
-) -> list[ServiceCheckRead]:
+) -> Page[ServiceCheckRead]:
     _get_service(session, service_id, current_user)
-    checks = session.exec(
-        select(ServiceCheck)
-        .where(ServiceCheck.service_id == service_id)
-        .order_by(ServiceCheck.checked_at.desc())
-        .limit(limit)
-    ).all()
-    return [
+    checks, next_cursor = paginate(
+        session,
+        select(ServiceCheck).where(ServiceCheck.service_id == service_id),
+        [ServiceCheck.checked_at, ServiceCheck.id],
+        cursor=cursor,
+        limit=limit,
+        descending=True,
+    )
+    items = [
         ServiceCheckRead(
             id=check.id or 0,
             status_code=check.status_code,
@@ -197,6 +202,7 @@ def list_checks(
         )
         for check in checks
     ]
+    return Page(items=items, next_cursor=next_cursor)
 
 
 @router.get("/services/{service_id}/history", response_model=list[ServiceHistoryPoint])

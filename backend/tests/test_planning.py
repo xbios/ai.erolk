@@ -127,7 +127,9 @@ def test_release_crud_and_deployed_defaults(client, auth, project):
     assert promoted.status_code == 200
     assert promoted.json()["deployed_at"] is not None
 
-    activity = client.get(f"/api/projects/{project['id']}/activity", headers=headers).json()
+    activity = client.get(f"/api/projects/{project['id']}/activity", headers=headers).json()[
+        "items"
+    ]
     actions = [item["action"] for item in activity]
     assert "release.created" in actions
     assert "release.updated" in actions

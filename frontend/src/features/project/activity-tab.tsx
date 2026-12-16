@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   Activity as ActivityIcon,
   ArrowRightLeft,
@@ -15,6 +15,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { Card } from "../../components/ui/card";
+import { LoadMore } from "../../components/ui/load-more";
 import { EmptyState, Skeleton } from "../../components/ui/misc";
 import { api } from "../../lib/api";
 import { queryKeys } from "../../lib/query";
@@ -73,10 +74,13 @@ const TONES: Record<string, string> = {
 };
 
 export function ActivityTab({ projectId }: { projectId: number }) {
-  const { data = [], isLoading } = useQuery({
+  const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: queryKeys.activity(projectId),
-    queryFn: () => api.activity.list(projectId, 60),
+    queryFn: ({ pageParam }) => api.activity.list(projectId, { limit: 50, cursor: pageParam }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.next_cursor,
   });
+  const items = data?.pages.flatMap((page) => page.items) ?? [];
 
   if (isLoading) {
     return (
@@ -88,7 +92,7 @@ export function ActivityTab({ projectId }: { projectId: number }) {
     );
   }
 
-  if (data.length === 0) {
+  if (items.length === 0) {
     return (
       <Card>
         <EmptyState
@@ -103,7 +107,7 @@ export function ActivityTab({ projectId }: { projectId: number }) {
   return (
     <Card className="p-5">
       <ol className="relative space-y-5 border-l border-slate-200 pl-6">
-        {data.map((item) => (
+        {items.map((item) => (
           <li key={item.id} className="relative">
             <span
               className={cn(
@@ -120,6 +124,12 @@ export function ActivityTab({ projectId }: { projectId: number }) {
           </li>
         ))}
       </ol>
+      <LoadMore
+        className="mt-4"
+        hasMore={hasNextPage}
+        loading={isFetchingNextPage}
+        onLoad={() => void fetchNextPage()}
+      />
     </Card>
   );
 }

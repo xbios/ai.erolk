@@ -59,25 +59,27 @@ def test_decision_numbering_and_accept_flow(client, auth, project):
     assert accepted.status_code == 200, accepted.text
     assert accepted.json()["decided_at"] is not None
 
-    notifications = client.get("/api/notifications", headers=member_headers).json()
+    notifications = client.get("/api/notifications", headers=member_headers).json()["items"]
     assert [item["type"] for item in notifications] == ["decision"]
     assert "ADR-001" in notifications[0]["message"]
     assert notifications[0]["task_id"] is None
     # Kararı kabul eden kişiye bildirim gitmez.
-    own = client.get("/api/notifications", headers=headers).json()
+    own = client.get("/api/notifications", headers=headers).json()["items"]
     assert all(item["type"] != "decision" for item in own)
 
     # Tekrar "accepted" göndermek yeni bildirim üretmez.
     client.patch(_url(project["id"], first["id"]), json={"title": "PostgreSQL"}, headers=headers)
     client.patch(_url(project["id"], first["id"]), json={"status": "accepted"}, headers=headers)
-    assert len(client.get("/api/notifications", headers=member_headers).json()) == 1
+    assert len(client.get("/api/notifications", headers=member_headers).json()["items"]) == 1
 
     back = client.patch(
         _url(project["id"], first["id"]), json={"status": "proposed"}, headers=headers
     ).json()
     assert back["decided_at"] is None
 
-    activity = client.get(f"/api/projects/{project['id']}/activity", headers=headers).json()
+    activity = client.get(f"/api/projects/{project['id']}/activity", headers=headers).json()[
+        "items"
+    ]
     actions = {item["action"] for item in activity}
     assert {"decision.created", "decision.status_changed", "decision.updated"} <= actions
 

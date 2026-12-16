@@ -80,7 +80,8 @@ export function ServiceCard({
 
   const { data: checks = [] } = useQuery({
     queryKey: ["service-checks", service.id],
-    queryFn: () => api.services.checks(service.id, 8),
+    queryFn: () => api.services.checks(service.id, { limit: 8 }),
+    select: (page) => page.items,
     enabled: showHistory,
   });
 
