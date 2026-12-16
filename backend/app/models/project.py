@@ -40,6 +40,8 @@ class Project(SQLModel, table=True):
     owner_id: int = Field(foreign_key="user.id", index=True)
     # Son verilen ADR numarası; silinen kararların numarası tekrar kullanılmaz.
     last_decision_number: int = Field(default=0)
+    # Son verilen görev numarası; silinen görevlerin numarası tekrar kullanılmaz.
+    last_task_number: int = Field(default=0)
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 

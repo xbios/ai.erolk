@@ -85,7 +85,12 @@ def task_to_read(session: Session, task: Task) -> TaskRead:
         blocker = session.get(Task, dependency.blocked_by_task_id)
         if blocker is not None:
             blockers.append(
-                TaskBrief(id=blocker.id or 0, title=blocker.title, status=blocker.status)
+                TaskBrief(
+                    id=blocker.id or 0,
+                    number=blocker.number,
+                    title=blocker.title,
+                    status=blocker.status,
+                )
             )
 
     checklist_items = session.exec(
@@ -100,6 +105,7 @@ def task_to_read(session: Session, task: Task) -> TaskRead:
     return TaskRead(
         id=task.id or 0,
         project_id=task.project_id,
+        number=task.number,
         title=task.title,
         description=task.description,
         status=task.status,

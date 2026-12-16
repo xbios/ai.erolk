@@ -203,6 +203,7 @@ export interface DecisionUpdate extends Partial<Omit<DecisionInput, "supersedes_
 
 export interface TaskBrief {
   id: number;
+  number: number;
   title: string;
   status: TaskStatus;
 }
@@ -235,6 +236,8 @@ export interface TimeEntryInput {
 export interface Task {
   id: number;
   project_id: number;
+  /** Proje içindeki sıra numarası; `PROJE-12` biçiminde gösterilir. */
+  number: number;
   title: string;
   description: string;
   status: TaskStatus;

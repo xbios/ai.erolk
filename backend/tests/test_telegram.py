@@ -111,17 +111,21 @@ def test_task_commands(client, auth, project, bot):
 
     created = _send(chat_id, f"/yeni {key.lower()} Telegram'dan görev")
     assert "oluşturuldu" in created
-    task_id = int(created.split("#", 1)[1].split("<", 1)[0])
-
-    task = client.get(f"/api/tasks/{task_id}", headers=headers).json()
-    assert task["title"] == "Telegram'dan görev"
+    listed = client.get(f"/api/projects/{project['id']}/tasks", headers=headers).json()
+    task = next(item for item in listed if item["title"] == "Telegram'dan görev")
+    task_id = task["id"]
+    code = f"{key}-{task['number']}"
+    assert f"<b>{code}</b>" in created
     assert task["assignee"] is not None
 
-    assert f"#{task_id}" in _send(chat_id, "/gorevler")
-    assert f"#{task_id}" in _send(chat_id, f"/gorevler {key}")
+    assert code in _send(chat_id, "/gorevler")
+    assert code in _send(chat_id, f"/gorevler {key}")
+    assert "Telegram'dan görev" in _send(chat_id, f"/gorev {code.lower()}")
+    # Eski biçim (kayıt kimliği) de çalışmaya devam eder.
     assert "Telegram'dan görev" in _send(chat_id, f"/gorev {task_id}")
+    assert "bulunamadı" in _send(chat_id, f"/gorev {key}-9999")
 
-    assert "İncelemede" in _send(chat_id, f"/durum {task_id} İnceleme")
+    assert "İncelemede" in _send(chat_id, f"/durum {code} İnceleme")
     assert client.get(f"/api/tasks/{task_id}", headers=headers).json()["status"] == "in_review"
 
     assert "Tamamlandı" in _send(chat_id, f"/tamam #{task_id}")
@@ -152,6 +156,7 @@ def test_commands_respect_project_permissions(client, auth, project, bot):
     chat_id = _link(client, outsider_headers)
     assert "bulunamadı" in _send(chat_id, f"/gorev {task['id']}")
     assert "bulunamadı" in _send(chat_id, f"/tamam {task['id']}")
+    assert "projeniz yok" in _send(chat_id, f"/gorev {project['key']}-{task['number']}")
     assert "projeniz yok" in _send(chat_id, f"/yeni {project['key']} Sızma denemesi")
     assert client.get(f"/api/tasks/{task['id']}", headers=headers).json()["status"] == "todo"
 
@@ -179,15 +184,15 @@ def test_board_command(client, auth, project, bot):
 
     board = _send(chat_id, f"/pano {key.lower()}")
     assert "<b>Devam ediyor</b> (1)" in board
-    assert f"‼️ <b>#{blocker['id']}</b> Altyapı &lt;hazırlığı&gt;" in board
-    assert f"🔒 <b>#{blocked['id']}</b>" in board
+    assert f"‼️ <b>{key}-{blocker['number']}</b> Altyapı &lt;hazırlığı&gt;" in board
+    assert f"🔒 <b>{key}-{blocked['number']}</b>" in board
     # Tamamlananlar yalnızca sayı olarak görünür.
     assert "<b>Tamamlandı</b> (1)" in board
-    assert f"#{finished['id']}" not in board
+    assert f"<b>{key}-{finished['number']}</b>" not in board
 
     done_column = _send(chat_id, f"/pano {key} Tamam")
-    assert f"#{finished['id']}" in done_column
-    assert f"#{blocker['id']}" not in done_column
+    assert f"<b>{key}-{finished['number']}</b>" in done_column
+    assert f"<b>{key}-{blocker['number']}</b>" not in done_column
 
     for index in range(10):
         create(f"Backlog işi {index}", status="backlog")
@@ -253,7 +258,7 @@ def test_notification_delivery_cursor_and_mute(client, auth, project, bot):
     pending = pending_for(chat_id)
     assert len(pending) == 1
     assert "Bağlandıktan sonra" in pending[0].text
-    assert f"/gorev {task['id']}" in pending[0].text
+    assert f"/gorev {project['key']}-{task['number']}" in pending[0].text
 
     with Session(engine) as session:
         mark_delivered(session, pending[0].link_id, pending[0].notification_id)

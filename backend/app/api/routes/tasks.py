@@ -36,6 +36,15 @@ def _next_position(session: Session, project_id: int, task_status: TaskStatus) -
     return 0 if current is None else current + 1
 
 
+def _next_number(session: Session, project: Project) -> int:
+    """Proje görev sayacını ilerletir; silinmiş numaralar tekrar verilmez."""
+    current = session.exec(select(func.max(Task.number)).where(Task.project_id == project.id)).one()
+    number = max(project.last_task_number, current or 0) + 1
+    project.last_task_number = number
+    session.add(project)
+    return number
+
+
 def _resolve_labels(session: Session, project_id: int, label_ids: list[int]) -> list[Label]:
     if not label_ids:
         return []
@@ -130,6 +139,7 @@ def create_task(
 
     task = Task(
         project_id=project_id,
+        number=_next_number(session, project),
         title=payload.title,
         description=payload.description.strip(),
         status=payload.status,

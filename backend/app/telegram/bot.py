@@ -36,10 +36,10 @@ logger = logging.getLogger("aierol.telegram")
 # Telegram'ın komut menüsüne kaydedilir (komut adları yalnızca a-z, 0-9, _).
 COMMANDS: list[tuple[str, str]] = [
     ("gorevler", "Bana atanmış açık görevler"),
-    ("gorev", "Görev detayı: /gorev 12"),
+    ("gorev", "Görev detayı: /gorev PROJE-12"),
     ("yeni", "Görev oluştur: /yeni PROJE başlık"),
-    ("durum", "Durum değiştir: /durum 12 devam"),
-    ("tamam", "Görevi tamamla: /tamam 12"),
+    ("durum", "Durum değiştir: /durum PROJE-12 devam"),
+    ("tamam", "Görevi tamamla: /tamam PROJE-12"),
     ("pano", "Proje panosu: /pano PROJE [durum]"),
     ("projeler", "Projelerim"),
     ("servisler", "Servis durumları"),
@@ -160,10 +160,26 @@ def _fold(value: str) -> str:
     return value.translate(_TR_FOLD).lower()
 
 
-def _parse_id(raw: str) -> int:
+def task_code(project_key: str, task: Task) -> str:
+    return f"{project_key}-{task.number}"
+
+
+def _resolve_task_id(session: Session, user: User, raw: str) -> int:
+    """`PROJE-12` (proje içi numara) ya da eski biçim `12` / `#12` (kayıt kimliği) kabul eder."""
     value = raw.strip().lstrip("#")
+    key, dash, number = value.rpartition("-")
+    if dash and key and number.isdigit():
+        project = _project_by_key(session, user, key)
+        task = session.exec(
+            select(Task).where(Task.project_id == project.id, Task.number == int(number))
+        ).first()
+        if task is None or task.id is None:
+            raise CommandError(f"<b>{esc(value.upper())}</b> görevi bulunamadı.")
+        return task.id
     if not value.isdigit():
-        raise CommandError("Görev numarası sayı olmalı, ör. <code>/gorev 12</code>")
+        raise CommandError(
+            "Görev numarası PROJE-12 biçiminde olmalı, ör. <code>/gorev DEVT-12</code>"
+        )
     return int(value)
 
 
@@ -190,10 +206,8 @@ def _project_by_key(session: Session, user: User, key: str) -> Project:
 
 
 def _task_line(task: Task, project_key: str | None) -> str:
-    parts = [f"{PRIORITY_ICONS.get(task.priority, '')}<b>#{task.id}</b>"]
-    if project_key:
-        parts.append(f"[{esc(project_key)}]")
-    parts.append(esc(task.title))
+    code = task_code(project_key, task) if project_key else f"#{task.id}"
+    parts = [f"{PRIORITY_ICONS.get(task.priority, '')}<b>{esc(code)}</b>", esc(task.title)]
     return " ".join(parts) + f" — <i>{STATUS_LABELS[task.status]}</i>" + _due_suffix(task)
 
 
@@ -223,7 +237,9 @@ def format_notification(session: Session, notification: Notification) -> str:
     prefix = f"[{esc(project.key)}] " if project else ""
     text = f"{icon} {prefix}{esc(notification.message)}"
     if notification.task_id:
-        text += f"\n→ /gorev {notification.task_id}"
+        task = session.get(Task, notification.task_id)
+        ref = task_code(project.key, task) if task and project else notification.task_id
+        text += f"\n→ /gorev {esc(ref)}"
     return text
 
 
@@ -319,12 +335,14 @@ def _cmd_tasks(session: Session, user: User, link: TelegramLink, args: str) -> s
 
 def _cmd_task(session: Session, user: User, link: TelegramLink, args: str) -> str:
     if not args.strip():
-        raise CommandError("Kullanım: <code>/gorev 12</code>")
-    task, project = get_task_for_user(session, _parse_id(args.split()[0]), user)
+        raise CommandError("Kullanım: <code>/gorev PROJE-12</code>")
+    task_id = _resolve_task_id(session, user, args.split()[0])
+    task, project = get_task_for_user(session, task_id, user)
+    code = esc(task_code(project.key, task))
     assignee = session.get(User, task.assignee_id) if task.assignee_id else None
 
     lines = [
-        f"<b>#{task.id} {esc(task.title)}</b>",
+        f"<b>{code} {esc(task.title)}</b>",
         f"Proje: {esc(project.key)} · {esc(project.name)}",
         f"Durum: {STATUS_LABELS[task.status]} · Öncelik: {PRIORITY_LABELS[task.priority]}",
         f"Atanan: {esc(assignee.full_name) if assignee else '—'}",
@@ -336,7 +354,7 @@ def _cmd_task(session: Session, user: User, link: TelegramLink, args: str) -> st
         if len(description) > 800:
             description = description[:800] + "…"
         lines.append(f"\n{esc(description)}")
-    lines.append(f"\n/tamam {task.id} · /durum {task.id} devam")
+    lines.append(f"\n/tamam {code} · /durum {code} devam")
     return "\n".join(lines)
 
 
@@ -352,10 +370,8 @@ def _cmd_new(session: Session, user: User, link: TelegramLink, args: str) -> str
     except ValidationError:
         raise CommandError("Görev başlığı 2-240 karakter olmalı.") from None
     task = create_task(project.id or 0, payload, current_user=user, session=session)
-    return (
-        f"✅ <b>#{task.id}</b> [{esc(project.key)}] {esc(task.title)} oluşturuldu ve sana atandı.\n"
-        f"/gorev {task.id}"
-    )
+    code = esc(f"{project.key}-{task.number}")
+    return f"✅ <b>{code}</b> {esc(task.title)} oluşturuldu ve sana atandı.\n/gorev {code}"
 
 
 def _move(session: Session, user: User, task_id: int, target: TaskStatus) -> str:
@@ -363,14 +379,16 @@ def _move(session: Session, user: User, task_id: int, target: TaskStatus) -> str
     task = move_task(
         task_id, TaskMove(status=target, position=10**9), current_user=user, session=session
     )
-    return f"🔄 <b>#{task.id}</b> {esc(task.title)} → <i>{STATUS_LABELS[target]}</i>"
+    project = session.get(Project, task.project_id)
+    code = esc(f"{project.key}-{task.number}") if project else f"#{task.id}"
+    return f"🔄 <b>{code}</b> {esc(task.title)} → <i>{STATUS_LABELS[target]}</i>"
 
 
 def _cmd_status(session: Session, user: User, link: TelegramLink, args: str) -> str:
     parts = args.split()
     if len(parts) < 2:
         raise CommandError(
-            "Kullanım: <code>/durum 12 devam</code>\n"
+            "Kullanım: <code>/durum PROJE-12 devam</code>\n"
             "Durumlar: backlog, yapilacak, devam, inceleme, tamam"
         )
     target = STATUS_ALIASES.get(_fold(parts[1]))
@@ -379,13 +397,13 @@ def _cmd_status(session: Session, user: User, link: TelegramLink, args: str) -> 
             f"Bilinmeyen durum: <b>{esc(parts[1])}</b>\n"
             "Durumlar: backlog, yapilacak, devam, inceleme, tamam"
         )
-    return _move(session, user, _parse_id(parts[0]), target)
+    return _move(session, user, _resolve_task_id(session, user, parts[0]), target)
 
 
 def _cmd_done(session: Session, user: User, link: TelegramLink, args: str) -> str:
     if not args.strip():
-        raise CommandError("Kullanım: <code>/tamam 12</code>")
-    return _move(session, user, _parse_id(args.split()[0]), TaskStatus.DONE)
+        raise CommandError("Kullanım: <code>/tamam PROJE-12</code>")
+    return _move(session, user, _resolve_task_id(session, user, args.split()[0]), TaskStatus.DONE)
 
 
 def _cmd_projects(session: Session, user: User, link: TelegramLink, args: str) -> str:
@@ -434,10 +452,11 @@ def _board_summary(session: Session, user: User) -> str:
     return "\n".join(lines)
 
 
-def _board_line(task: Task, blocked: set[int], names: dict[int, str]) -> str:
+def _board_line(task: Task, project_key: str, blocked: set[int], names: dict[int, str]) -> str:
     title = task.title if len(task.title) <= BOARD_TITLE_MAX else task.title[:BOARD_TITLE_MAX] + "…"
     lock = "🔒 " if task.id in blocked else ""
-    line = f"{lock}{PRIORITY_ICONS.get(task.priority, '')}<b>#{task.id}</b> {esc(title)}"
+    code = esc(task_code(project_key, task))
+    line = f"{lock}{PRIORITY_ICONS.get(task.priority, '')}<b>{code}</b> {esc(title)}"
     if task.assignee_id and task.assignee_id in names:
         line += f" · 👤 {esc(names[task.assignee_id])}"
     return line + _due_suffix(task)
@@ -486,7 +505,7 @@ def _cmd_board(session: Session, user: User, link: TelegramLink, args: str) -> s
         lines = [header, f"{COLUMN_ICONS[only]} <b>{STATUS_LABELS[only]}</b> ({len(column)})"]
         if not column:
             lines.append("<i>Bu kolonda görev yok.</i>")
-        lines += [_board_line(task, blocked, names) for task in column[:LIST_LIMIT]]
+        lines += [_board_line(task, project.key, blocked, names) for task in column[:LIST_LIMIT]]
         if len(column) > LIST_LIMIT:
             lines.append(f"… ve {len(column) - LIST_LIMIT} görev daha")
         return _fit(lines, "Görev detayı: /gorev NUMARA")
@@ -502,7 +521,9 @@ def _cmd_board(session: Session, user: User, link: TelegramLink, args: str) -> s
             )
             continue
         lines.append(title)
-        lines += [_board_line(task, blocked, names) for task in column[:BOARD_COLUMN_LIMIT]]
+        lines += [
+            _board_line(task, project.key, blocked, names) for task in column[:BOARD_COLUMN_LIMIT]
+        ]
         if len(column) > BOARD_COLUMN_LIMIT:
             lines.append(
                 f"… ve {len(column) - BOARD_COLUMN_LIMIT} görev daha → "

@@ -183,6 +183,11 @@ export function decisionCode(number: number): string {
   return `ADR-${String(number).padStart(3, "0")}`;
 }
 
+/** ("PLT", 12) -> "PLT-12" (Telegram botundaki `task_code` ile aynı biçim). */
+export function taskCode(projectKey: string, number: number): string {
+  return `${projectKey}-${number}`;
+}
+
 const AVATAR_COLORS = [
   "bg-indigo-500",
   "bg-sky-500",

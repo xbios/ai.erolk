@@ -146,9 +146,9 @@ User ──< ProjectMember >── Project ──< Task ──< Comment
 | Tablo | Alanlar (özet) |
 |---|---|
 | `user` | email (unique), full_name, hashed_password, is_active |
-| `project` | key (unique, 2-10 karakter), name, description, status, owner_id, last_decision_number |
+| `project` | key (unique, 2-10 karakter), name, description, status, owner_id, last_decision_number, last_task_number |
 | `projectmember` | project_id + user_id (unique), role: owner/admin/member/viewer |
-| `task` | title, description, status, priority, assignee_id, milestone_id, created_by_id, due_date, estimate_hours, position, completed_at |
+| `task` | number (proje içi, `(project_id, number)` unique), title, description, status, priority, assignee_id, milestone_id, created_by_id, due_date, estimate_hours, position, completed_at |
 | `label` / `tasklabel` | proje bazlı etiket, görev-etiket bağlantısı |
 | `milestone` | title, description, due_date, completed_at |
 | `release` | version, environment, status, commit_ref, notes, deployed_at, created_by_id |
@@ -273,6 +273,7 @@ denetim dışa aktarma · çok kiracılı yapı · gözlemlenebilirlik (OpenTele
 | Demo seed varsayılan açık | İlk deneyim hızlı | `SEED_DEMO_DATA=false` |
 | Etiketler proje bazlı | Basit ve yeterli | Global etiket havuzu |
 | ADR numarası proje sayacından (`last_decision_number`) | Silinen kararın numarası tekrar verilmez; projeye bir kolon eklendi | — |
+| Görev numarası proje sayacından (`last_task_number`) | Pano/liste ve Telegram `PROJE-12` gösterir; silinen numara tekrar verilmez; eski görevler migration'da oluşturulma sırasına göre numaralanır. Bot eski `/gorev 57` (kayıt kimliği) biçimini de kabul eder | — |
 | ADR'de `superseded` yalnızca bağlantıyla | Yerine geçen karar kabul edilmiş olmalı → zincirde döngü oluşamaz; bağlanmış karar silinemez (409) | Karar ↔ görev bağlantısı |
 | ADR kabul bildirimi tüm üyelere | Nadir ve önemli olay; Telegram'a da düşer | Bildirim tercihleri |
 

@@ -14,15 +14,20 @@ import {
   TASK_STATUSES,
   cn,
   errorMessage,
+  formatDate,
+  formatDateTime,
   formatDueDate,
+  taskCode,
 } from "../../lib/utils";
 
 function TaskCard({
   task,
+  projectKey,
   onOpen,
   onDragStart,
 }: {
   task: Task;
+  projectKey: string;
   onOpen: (task: Task) => void;
   onDragStart: (taskId: number) => void;
 }) {
@@ -37,6 +42,13 @@ function TaskCard({
       onClick={() => onOpen(task)}
       className="group cursor-pointer rounded-lg border border-slate-200 bg-white p-3 shadow-sm shadow-slate-200/50 transition hover:border-indigo-200 hover:shadow-md hover:shadow-indigo-100/50 active:cursor-grabbing"
     >
+      <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px] text-slate-400">
+        <span className="font-mono font-medium tabular-nums">{taskCode(projectKey, task.number)}</span>
+        <time dateTime={task.created_at} title={`İstem zamanı: ${formatDateTime(task.created_at)}`}>
+          {formatDate(task.created_at, "d MMM HH:mm")}
+        </time>
+      </div>
+
       {task.labels.length > 0 ? (
         <div className="mb-2 flex flex-wrap gap-1">
           {task.labels.slice(0, 3).map((label) => (
@@ -80,7 +92,7 @@ function TaskCard({
               className="flex items-center gap-0.5 text-[10px] font-medium text-amber-600"
               title={`Engel: ${task.blocked_by
                 .filter((blocker) => blocker.status !== "done")
-                .map((blocker) => blocker.title)
+                .map((blocker) => `${taskCode(projectKey, blocker.number)} ${blocker.title}`)
                 .join(", ")}`}
             >
               <Lock className="h-3 w-3" />
@@ -119,10 +131,12 @@ function TaskCard({
 
 export function BoardView({
   projectId,
+  projectKey,
   onOpenTask,
   onCreateTask,
 }: {
   projectId: number;
+  projectKey: string;
   onOpenTask: (task: Task) => void;
   onCreateTask: (status: TaskStatus) => void;
 }) {
@@ -262,6 +276,7 @@ export function BoardView({
                   <TaskCard
                     key={task.id}
                     task={task}
+                    projectKey={projectKey}
                     onOpen={onOpenTask}
                     onDragStart={(id) => setDraggingId(id)}
                   />

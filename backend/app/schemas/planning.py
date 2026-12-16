@@ -118,6 +118,7 @@ class ReleaseRead(SQLModel):
 
 class TaskBrief(SQLModel):
     id: int
+    number: int
     title: str
     status: TaskStatus
 

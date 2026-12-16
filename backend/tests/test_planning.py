@@ -154,6 +154,7 @@ def test_task_dependencies_cycles_and_resolution(client, auth, project):
     payload = linked.json()
     assert payload["is_blocked"] is True
     assert [item["id"] for item in payload["blocked_by"]] == [blocker["id"]]
+    assert payload["blocked_by"][0]["number"] == blocker["number"]
 
     # Engel tamamlanınca görev çözülür.
     client.patch(f"/api/tasks/{blocker['id']}", json={"status": "done"}, headers=headers)

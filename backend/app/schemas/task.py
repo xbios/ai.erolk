@@ -49,6 +49,7 @@ class TaskMove(SQLModel):
 class TaskRead(SQLModel):
     id: int
     project_id: int
+    number: int
     title: str
     description: str
     status: TaskStatus

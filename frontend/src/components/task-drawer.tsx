@@ -36,17 +36,20 @@ import {
   formatDateTime,
   formatRelative,
   parseDateOnly,
+  taskCode,
 } from "../lib/utils";
 
 export function TaskDrawer({
   taskId,
   projectId,
+  projectKey,
   onClose,
   onEdit,
   canManage = false,
 }: {
   taskId: number | null;
   projectId: number;
+  projectKey: string;
   onClose: () => void;
   onEdit: (task: Task) => void;
   canManage?: boolean;
@@ -261,6 +264,12 @@ export function TaskDrawer({
       subtitle={
         task ? (
           <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-slate-600"
+              title="Görev numarası"
+            >
+              {taskCode(projectKey, task.number)}
+            </span>
             <StatusBadge status={task.status} />
             <PriorityBadge priority={task.priority} />
             {task.labels.map((label) => (
@@ -523,6 +532,9 @@ export function TaskDrawer({
                     key={blocker.id}
                     className="flex items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5"
                   >
+                    <span className="shrink-0 font-mono text-[11px] font-medium tabular-nums text-slate-400">
+                      {taskCode(projectKey, blocker.number)}
+                    </span>
                     <span
                       className={cn(
                         "min-w-0 flex-1 truncate text-xs",
@@ -562,7 +574,7 @@ export function TaskDrawer({
               </option>
               {availableBlockers.map((candidate) => (
                 <option key={candidate.id} value={candidate.id}>
-                  {candidate.title}
+                  {taskCode(projectKey, candidate.number)} · {candidate.title}
                 </option>
               ))}
             </Select>

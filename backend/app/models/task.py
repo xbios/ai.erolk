@@ -3,6 +3,7 @@
 from datetime import date, datetime
 from enum import StrEnum
 
+from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
 from app.core.security import utcnow
@@ -52,9 +53,12 @@ class Label(SQLModel, table=True):
 
 class Task(SQLModel, table=True):
     __tablename__ = "task"
+    __table_args__ = (UniqueConstraint("project_id", "number", name="uq_task_number"),)
 
     id: int | None = Field(default=None, primary_key=True)
     project_id: int = Field(foreign_key="project.id", index=True)
+    # Proje içindeki sıra numarası (1, 2, 3...); `PROJE-12` biçiminde gösterilir.
+    number: int = Field(default=0)
     title: str = Field(max_length=240)
     description: str = Field(default="", max_length=10000)
     status: TaskStatus = Field(default=TaskStatus.TODO, index=True)
