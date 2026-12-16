@@ -48,7 +48,9 @@ async def _resolve_public_ip(url: str) -> str:
             parsed.port or (443 if parsed.scheme == "https" else 80),
             type=socket.SOCK_STREAM,
         )
-        resolved = {ipaddress.ip_address(item[4][0].split("%", maxsplit=1)[0]) for item in addresses}
+        resolved = {
+            ipaddress.ip_address(item[4][0].split("%", maxsplit=1)[0]) for item in addresses
+        }
     else:
         resolved = {literal_address}
 
@@ -72,16 +74,19 @@ async def _request_monitor_target(method: str, url: str) -> int:
         except ValueError:
             extensions["sni_hostname"] = parsed_url.raw_host
 
-        async with httpx.AsyncClient(
-            timeout=settings.monitoring_timeout_seconds,
-            follow_redirects=False,
-            trust_env=False,
-        ) as client, client.stream(
-            current_method,
-            pinned_url,
-            headers=headers,
-            extensions=extensions,
-        ) as response:
+        async with (
+            httpx.AsyncClient(
+                timeout=settings.monitoring_timeout_seconds,
+                follow_redirects=False,
+                trust_env=False,
+            ) as client,
+            client.stream(
+                current_method,
+                pinned_url,
+                headers=headers,
+                extensions=extensions,
+            ) as response,
+        ):
             status_code = response.status_code
             location = response.headers.get("location")
 
@@ -181,12 +186,16 @@ def _notify_project_members(
 ) -> None:
     project = session.get(Project, service.project_id)
     if project is None:
-        logger.error("Cannot alert for service %s: project %s not found", service.id, service.project_id)
+        logger.error(
+            "Cannot alert for service %s: project %s not found", service.id, service.project_id
+        )
         return
 
     actor = session.get(User, project.owner_id)
     if actor is None:
-        logger.error("Cannot alert for service %s: project owner %s not found", service.id, project.owner_id)
+        logger.error(
+            "Cannot alert for service %s: project owner %s not found", service.id, project.owner_id
+        )
         return
 
     for member in project_members(session, project):

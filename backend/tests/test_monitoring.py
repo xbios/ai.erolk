@@ -100,7 +100,9 @@ def test_legacy_monitoring_schema_gets_alert_columns():
     with engine.begin() as connection:
         connection.execute(text("CREATE TABLE task (id INTEGER PRIMARY KEY)"))
         connection.execute(text("CREATE TABLE monitoredservice (id INTEGER PRIMARY KEY)"))
-        connection.execute(text("CREATE TABLE servicecheck (service_id INTEGER, checked_at DATETIME)"))
+        connection.execute(
+            text("CREATE TABLE servicecheck (service_id INTEGER, checked_at DATETIME)")
+        )
         connection.execute(text("INSERT INTO monitoredservice (id) VALUES (1)"))
 
     ensure_legacy_columns(engine)
@@ -111,9 +113,7 @@ def test_legacy_monitoring_schema_gets_alert_columns():
     assert "ix_servicecheck_service_checked" in indexes
     with engine.connect() as connection:
         values = connection.execute(
-            text(
-                "SELECT consecutive_failures, alert_active FROM monitoredservice WHERE id = 1"
-            )
+            text("SELECT consecutive_failures, alert_active FROM monitoredservice WHERE id = 1")
         ).one()
     assert values == (0, False)
     engine.dispose()
@@ -203,7 +203,9 @@ def test_service_notifications_after_consecutive_failures_and_recovery(
     assert [item["type"] for item in notifications] == ["service_recovered", "service_down"]
 
 
-def test_service_history_groups_checks_by_time_bucket(client, auth, project, fake_http, monkeypatch):
+def test_service_history_groups_checks_by_time_bucket(
+    client, auth, project, fake_http, monkeypatch
+):
     headers, _ = auth
     created = client.post(
         f"/api/projects/{project['id']}/services",
