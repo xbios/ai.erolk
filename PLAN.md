@@ -86,7 +86,9 @@ Tasarım ilkeleri:
 
 - **uv** (Python bağımlılık/venv), **npm** (frontend), **concurrently** (tek komutla dev).
 - Docker Compose: yalnızca PostgreSQL için opsiyonel profil (üretim konteynerleştirmesi Faz 3).
-- CI önerisi: GitHub Actions → `ruff` + `pytest` + `tsc --noEmit` + `vite build` (Faz 2).
+- CI: GitHub Actions (`.github/workflows/ci.yml`) — her PR ve `master` push'unda iki paralel iş:
+  backend (`ruff check` + `ruff format --check` + `pytest`, `uv sync --locked`) ve
+  frontend (`npm ci` + `tsc --noEmit` + `vite build`).
 
 ---
 
@@ -249,9 +251,9 @@ sürüm kaydı, görev bağımlılığı, checklist ve süre takibi.
 **Faz 2 — Ürünleşme (devam ediyor).**
 Tamamlanan: `⌘K` komut paleti · uygulama içi bildirimler (bahsetme/atama/yorum) · milestone +
 burndown · sürüm kaydı · görev bağımlılığı · checklist ve süre takibi · Telegram botu ·
-mimari karar kayıtları (ADR).
+mimari karar kayıtları (ADR) · CI (GitHub Actions).
 Kalan: dosya eki · sprint kapasitesi/velocity · Alembic migration'ları · rol bazlı ince yetkiler ·
-sayfalama · N+1 sorgu optimizasyonu · CI.
+sayfalama · N+1 sorgu optimizasyonu.
 
 **Faz 3 — Ölçek ve operasyon.**
 PostgreSQL + Redis · arka plan iş kuyruğu (Celery/ARQ) · uptime SLA + webhook ·
