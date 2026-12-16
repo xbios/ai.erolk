@@ -1,5 +1,7 @@
 # aierol
 
+[![CI](https://github.com/xbios/ai.erolk/actions/workflows/ci.yml/badge.svg)](https://github.com/xbios/ai.erolk/actions/workflows/ci.yml)
+
 Proje takip, geliştirme ve **servis izleme** platformu için tam çalışan bir başlangıç iskeleti.
 React + TypeScript arayüz, FastAPI + SQLModel API, tek komutla ayağa kalkan bir geliştirme ortamı.
 
@@ -191,6 +193,19 @@ proje bağlantıları ve notları (yazar/yönetici düzenleme yetkileri), milest
 sürüm kayıtları, görev bağımlılığı (döngü koruması dahil), checklist ve zaman kaydı,
 bildirimler (bahsetme/atama) ve okundu akışı.
 Testler ayrı bir SQLite dosyası (`.test-artifacts/`) kullanır; `seed` ve izleme döngüsü kapalıdır.
+
+### CI
+
+Her PR'da ve `master`'a her push'ta GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
+iki işi paralel çalıştırır:
+
+| İş | Adımlar |
+| --- | --- |
+| Backend | `uv sync --locked` → `ruff check` → `ruff format --check` → `pytest` |
+| Frontend | `npm ci` → `tsc --noEmit` → `vite build` |
+
+PR açmadan önce aynı kontrolleri yerelde çalıştırmak için: `npm run lint`, `npm test`,
+`cd backend && uv run ruff format --check .` ve `npm run build`.
 
 ## Notlar
 
