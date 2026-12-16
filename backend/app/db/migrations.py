@@ -69,6 +69,4 @@ def ensure_legacy_columns(engine: Engine) -> None:
                 labels = set(enum_type["labels"])
                 for label in ("SERVICE_DOWN", "SERVICE_RECOVERED", "DECISION"):
                     if label not in labels:
-                        connection.execute(
-                            text(f"ALTER TYPE notificationtype ADD VALUE '{label}'")
-                        )
+                        connection.execute(text(f"ALTER TYPE notificationtype ADD VALUE '{label}'"))
