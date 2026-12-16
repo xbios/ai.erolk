@@ -40,8 +40,9 @@ class _FakeAsyncClient:
 
 @pytest.fixture
 def fake_http(monkeypatch):
-    import app.services.monitoring as monitoring
     import httpx
+
+    import app.services.monitoring as monitoring
 
     monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
     _FakeAsyncClient.requests = []
@@ -93,8 +94,9 @@ def test_monitor_target_rejects_private_dns_and_ip(monkeypatch):
 
 
 def test_legacy_monitoring_schema_gets_alert_columns():
-    from app.db.migrations import ensure_legacy_columns
     from sqlalchemy import create_engine, inspect, text
+
+    from app.db.upgrade import current_revision, head_revision, upgrade_database
 
     engine = create_engine("sqlite://")
     with engine.begin() as connection:
@@ -105,7 +107,7 @@ def test_legacy_monitoring_schema_gets_alert_columns():
         )
         connection.execute(text("INSERT INTO monitoredservice (id) VALUES (1)"))
 
-    ensure_legacy_columns(engine)
+    upgrade_database(engine)
 
     columns = {column["name"] for column in inspect(engine).get_columns("monitoredservice")}
     assert {"consecutive_failures", "alert_active"}.issubset(columns)
@@ -115,7 +117,9 @@ def test_legacy_monitoring_schema_gets_alert_columns():
         values = connection.execute(
             text("SELECT consecutive_failures, alert_active FROM monitoredservice WHERE id = 1")
         ).one()
+        revision = current_revision(connection)
     assert values == (0, False)
+    assert revision == head_revision()
     engine.dispose()
 
 

@@ -141,8 +141,9 @@ def test_task_numbers_are_per_project(client, auth, project):
 
 
 def test_legacy_tasks_get_numbered_by_creation_order():
-    from app.db.migrations import ensure_legacy_columns
     from sqlalchemy import create_engine, inspect, text
+
+    from app.db.upgrade import current_revision, head_revision, upgrade_database
 
     engine = create_engine("sqlite://")
     with engine.begin() as connection:
@@ -159,13 +160,16 @@ def test_legacy_tasks_get_numbered_by_creation_order():
             )
         )
 
-    ensure_legacy_columns(engine)
+    upgrade_database(engine)
 
     with engine.connect() as connection:
         numbers = dict(connection.execute(text("SELECT id, number FROM task")).all())
         counters = dict(connection.execute(text("SELECT id, last_task_number FROM project")).all())
+        revision = current_revision(connection)
+    assert revision == head_revision()
     assert numbers == {12: 1, 13: 2, 10: 3, 11: 1}
     assert counters == {1: 3, 2: 1}
-    indexes = {index["name"] for index in inspect(engine).get_indexes("task")}
-    assert "uq_task_number" in indexes
+    # 0001 benzersiz index olarak ekler, 0002 modeldeki gibi unique constraint'e çevirir.
+    constraints = {item["name"] for item in inspect(engine).get_unique_constraints("task")}
+    assert "uq_task_number" in constraints
     engine.dispose()

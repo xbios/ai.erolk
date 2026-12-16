@@ -5,6 +5,8 @@ import random
 from datetime import timedelta
 
 import pytest
+from sqlmodel import Session
+
 from app.core.config import settings
 from app.core.security import utcnow
 from app.db.session import engine
@@ -13,8 +15,6 @@ from app.telegram import runtime
 from app.telegram.bot import handle_update, mark_delivered, pending_deliveries
 from app.telegram.client import TelegramApiError, TelegramClient
 from app.telegram.state import bot_state
-from sqlmodel import Session
-
 from tests.conftest import register_user
 
 

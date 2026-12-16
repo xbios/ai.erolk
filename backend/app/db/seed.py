@@ -69,7 +69,7 @@ kullanılıyor. Ölçek gerekirse ARQ/Celery'ye taşınacak.
 
 ## Bilinen ödünleşimler
 - JWT `localStorage` içinde; üretimde httpOnly cookie + refresh token gerekli.
-- Şema `create_all` ile kuruluyor; Faz 2'de Alembic'e geçilecek.
+- Şema Alembic migration'larıyla yönetiliyor; açılışta `upgrade head` çalışır.
 - Görev listesinde N+1 sorgu var; veri büyüdüğünde `selectinload` eklenecek.
 """
 
