@@ -44,6 +44,53 @@ jobs:
       - name: Testler
         run: uv run pytest
 
+  migrations-postgres:
+    name: Migration'lar (PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: aierol
+          POSTGRES_PASSWORD: aierol
+          POSTGRES_DB: aierol_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aierol -d aierol_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Bağımlılıklar
+        run: uv sync --locked --extra postgres
+
+      - name: CLI ile upgrade, check ve downgrade
+        env:
+          DATABASE_URL: postgresql+psycopg://aierol:aierol@localhost:5432/aierol_test
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+
+      - name: Migration testleri
+        env:
+          TEST_POSTGRES_URL: postgresql+psycopg://aierol:aierol@localhost:5432/aierol_test
+        run: uv run pytest tests/test_migrations.py -rs
+
   frontend:
     name: Frontend (tsc + build)
     runs-on: ubuntu-latest

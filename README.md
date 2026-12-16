@@ -97,6 +97,8 @@ demo@aierol.dev / demo1234
 | `npm test` | Backend testleri (pytest) |
 | `npm run lint` | Ruff + TypeScript tip kontrolü |
 | `npm run format` | Python kodunu biçimlendirir |
+| `npm run db:upgrade` | Veritabanını son migration'a getirir (açılışta da otomatik çalışır) |
+| `npm run db:revision -- "açıklama" --rev-id 0003` | Model değişikliğinden yeni Alembic revizyonu üretir (sıradaki numarayla) |
 
 Backend'e özel komutlar `backend/` içinde `uv run ...` ile çalıştırılır.
 
@@ -197,11 +199,12 @@ Testler ayrı bir SQLite dosyası (`.test-artifacts/`) kullanır; `seed` ve izle
 ### CI
 
 Her PR'da ve `master`'a her push'ta GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
-iki işi paralel çalıştırır:
+üç işi paralel çalıştırır:
 
 | İş | Adımlar |
 | --- | --- |
 | Backend | `uv sync --locked` → `ruff check` → `ruff format --check` → `pytest` |
+| Migration'lar (PostgreSQL) | PostgreSQL 16 servisi → `alembic upgrade head` → `check` → `downgrade base` → `upgrade head` → `pytest tests/test_migrations.py` |
 | Frontend | `npm ci` → `tsc --noEmit` → `vite build` |
 
 PR açmadan önce aynı kontrolleri yerelde çalıştırmak için: `npm run lint`, `npm test`,
@@ -210,9 +213,10 @@ PR açmadan önce aynı kontrolleri yerelde çalıştırmak için: `npm run lint
 ## Notlar
 
 - Zaman damgaları UTC'dir; arayüz `lib/utils.ts` içindeki `parseApiDate` ile yerel saate çevirir.
-- Şema oluşturma `SQLModel.metadata.create_all` ile yapılır; var olan veritabanlarına eklenen
-  kolonlar `db/migrations.py` içindeki tek seferlik `ALTER TABLE` adımıyla tamamlanır. Faz 2'de
-  Alembic'e geçilecek.
+- Şema Alembic ile yönetilir (`backend/migrations/`); uygulama açılışta `upgrade head` çalıştırır.
+  Alembic öncesi (`create_all` ile kurulmuş) veritabanları ilk açılışta veri kaybı olmadan
+  sürüme bağlanır. Model değiştirince `npm run db:revision -- "açıklama"` ile revizyon üretip
+  dosyayı gözden geçirin; unutulan revizyonu `tests/test_migrations.py` yakalar.
 - JWT `localStorage`'da tutulur; üretim öncesi httpOnly cookie + refresh token önerilir.
 - Zamanlanmış izleme döngüsü uygulama süreci içinde çalışır (tek instance varsayımı).
 - Telegram botu da API süreci içinde long-polling yapar: aynı token ile yalnızca tek bir API

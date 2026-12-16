@@ -11,7 +11,9 @@
     "build": "npm --prefix frontend run build",
     "test": "cd backend && uv run pytest",
     "lint": "cd backend && uv run ruff check . && npm --prefix ../frontend run typecheck",
-    "format": "cd backend && uv run ruff format ."
+    "format": "cd backend && uv run ruff format .",
+    "db:upgrade": "cd backend && uv run alembic upgrade head",
+    "db:revision": "cd backend && uv run alembic revision --autogenerate -m"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

@@ -88,7 +88,10 @@ Tasarım ilkeleri:
 - Docker Compose: yalnızca PostgreSQL için opsiyonel profil (üretim konteynerleştirmesi Faz 3).
 - CI: GitHub Actions (`.github/workflows/ci.yml`) — her PR ve `master` push'unda iki paralel iş:
   backend (`ruff check` + `ruff format --check` + `pytest`, `uv sync --locked`) ve
-  frontend (`npm ci` + `tsc --noEmit` + `vite build`).
+  frontend (`npm ci` + `tsc --noEmit` + `vite build`). Üçüncü iş PostgreSQL 16 servisiyle
+  migration'ları doğrular (`alembic upgrade head` → `check` → `downgrade base` → `upgrade head`
+  ve `tests/test_migrations.py`).
+- Şema: Alembic (`backend/migrations/`); uygulama açılışta `upgrade head` çalıştırır.
 
 ---
 
@@ -251,8 +254,8 @@ sürüm kaydı, görev bağımlılığı, checklist ve süre takibi.
 **Faz 2 — Ürünleşme (devam ediyor).**
 Tamamlanan: `⌘K` komut paleti · uygulama içi bildirimler (bahsetme/atama/yorum) · milestone +
 burndown · sürüm kaydı · görev bağımlılığı · checklist ve süre takibi · Telegram botu ·
-mimari karar kayıtları (ADR) · CI (GitHub Actions).
-Kalan: dosya eki · sprint kapasitesi/velocity · Alembic migration'ları · rol bazlı ince yetkiler ·
+mimari karar kayıtları (ADR) · CI (GitHub Actions) · Alembic migration'ları.
+Kalan: dosya eki · sprint kapasitesi/velocity · rol bazlı ince yetkiler ·
 sayfalama · N+1 sorgu optimizasyonu.
 
 **Faz 3 — Ölçek ve operasyon.**
@@ -266,7 +269,8 @@ denetim dışa aktarma · çok kiracılı yapı · gözlemlenebilirlik (OpenTele
 | Karar | Ödünleşim | Faz 2 notu |
 |---|---|---|
 | JWT `localStorage`'da | Basit; XSS'e karşı httpOnly cookie kadar güçlü değil | Refresh token + httpOnly cookie |
-| `create_all` ile şema | Hızlı başlangıç; geri alınabilir migration yok | Yeni kolonlar `ensure_legacy_columns` ile ekleniyor; Alembic'e geçiş |
+| Alembic, açılışta `upgrade head` | Ayrı bir deploy adımı gerekmez; tek instance varsayımıyla uyumlu. Çok instance'ta migration ayrı adım olmalı | 0001 başlangıç revizyonu Alembic öncesi (`create_all`) veritabanlarını da aynı şemaya getirir; yeni şema değişikliği = yeni revizyon (`test_migrations_match_models` unutulanı yakalar) |
+| Başlangıç revizyonu donduruldu | Eski `ensure_legacy_columns` mantığı 0001'in içine taşındı; uygulama kodu değişse de eski veritabanı geçişi bozulmaz | — |
 | Senkron SQLModel | Yeterli trafik için basit; async I/O yok | Gerekirse `AsyncSession` |
 | Görev listesi N+1 sorgu | Küçük veri setinde yeterli, kod okunabilir | `selectinload` optimizasyonu |
 | Zamanlayıcı uygulama içinde | Ek servis yok; tek instance varsayımı | ARQ/Celery worker |
