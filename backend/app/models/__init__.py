@@ -2,6 +2,7 @@
 
 from app.models.activity import Activity
 from app.models.comment import Comment
+from app.models.decision import Decision, DecisionStatus
 from app.models.notification import Notification, NotificationType
 from app.models.planning import (
     Milestone,
@@ -29,6 +30,8 @@ __all__ = [
     "TASK_STATUS_ORDER",
     "Activity",
     "Comment",
+    "Decision",
+    "DecisionStatus",
     "Label",
     "LinkKind",
     "Milestone",

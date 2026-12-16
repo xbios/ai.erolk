@@ -10,9 +10,11 @@ import {
   List,
   Plus,
   Rocket,
+  Scale,
   Settings2,
   Users,
-} from "lucide-react";import { PageHeader } from "../components/page-header";
+} from "lucide-react";
+import { PageHeader } from "../components/page-header";
 import { RoleBadge } from "../components/badges";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
@@ -23,6 +25,7 @@ import { BoardView } from "../features/project/board";
 import { TaskListView } from "../features/project/task-list";
 import { OverviewTab } from "../features/project/overview-tab";
 import { NotesTab } from "../features/project/notes-tab";
+import { DecisionsTab } from "../features/project/decisions-tab";
 import { RoadmapTab } from "../features/project/roadmap-tab";
 import { ReleasesTab } from "../features/project/releases-tab";
 import { MonitoringTab } from "../features/project/monitoring-tab";
@@ -41,6 +44,7 @@ type TabKey =
   | "roadmap"
   | "releases"
   | "notes"
+  | "decisions"
   | "monitoring"
   | "team"
   | "activity"
@@ -53,6 +57,7 @@ const TABS: { key: TabKey; label: string; icon: React.ElementType }[] = [
   { key: "roadmap", label: "Yol Haritası", icon: Flag },
   { key: "releases", label: "Sürümler", icon: Rocket },
   { key: "notes", label: "Notlar", icon: FileText },
+  { key: "decisions", label: "Kararlar", icon: Scale },
   { key: "monitoring", label: "İzleme", icon: Activity },
   { key: "team", label: "Ekip", icon: Users },
   { key: "activity", label: "Aktivite", icon: Activity },
@@ -71,21 +76,24 @@ export function ProjectPage() {
   });
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Komut paleti ve bildirimlerden gelen ?task= / ?new= isteklerini aç.
+  // Komut paleti ve bildirimlerden gelen ?task= / ?new= / ?tab= isteklerini aç.
   useEffect(() => {
     if (!Number.isFinite(id)) return;
 
     const taskParam = Number(searchParams.get("task"));
     const wantsNew = searchParams.get("new") === "1";
     const openTask = Number.isFinite(taskParam) && taskParam > 0;
+    const tabParam = TABS.find((item) => item.key === searchParams.get("tab"))?.key;
 
     if (openTask) setSelectedTaskId(taskParam);
     if (wantsNew) setDialog({ open: true, task: null, status: "todo" });
+    if (tabParam) setTab(tabParam);
 
-    if (openTask || wantsNew) {
+    if (openTask || wantsNew || searchParams.has("tab")) {
       const next = new URLSearchParams(searchParams);
       next.delete("task");
       next.delete("new");
+      next.delete("tab");
       setSearchParams(next, { replace: true });
     }
   }, [id, searchParams, setSearchParams]);
@@ -295,6 +303,10 @@ export function ProjectPage() {
 
       {tab === "notes" ? (
         <NotesTab projectId={project.id} canWrite={canWrite} canManage={canManage} />
+      ) : null}
+
+      {tab === "decisions" ? (
+        <DecisionsTab projectId={project.id} canWrite={canWrite} canManage={canManage} />
       ) : null}
 
       {tab === "roadmap" ? (

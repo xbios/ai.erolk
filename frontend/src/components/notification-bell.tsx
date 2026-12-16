@@ -7,6 +7,7 @@ import {
   Bell,
   CheckCheck,
   MessageSquare,
+  Scale,
   UserCheck,
 } from "lucide-react";
 import { api } from "../lib/api";
@@ -21,6 +22,7 @@ const ICONS: Record<NotificationType, React.ElementType> = {
   comment: MessageSquare,
   service_down: Activity,
   service_recovered: Activity,
+  decision: Scale,
 };
 
 const TONES: Record<NotificationType, string> = {
@@ -29,6 +31,7 @@ const TONES: Record<NotificationType, string> = {
   comment: "bg-indigo-50 text-indigo-600",
   service_down: "bg-rose-50 text-rose-600",
   service_recovered: "bg-emerald-50 text-emerald-600",
+  decision: "bg-teal-50 text-teal-600",
 };
 
 export function NotificationBell() {
@@ -69,9 +72,12 @@ export function NotificationBell() {
   function openNotification(item: AppNotification) {
     if (!item.is_read) markRead.mutate(item.id);
     setOpen(false);
-    navigate(
-      `/projects/${item.project_id}${item.task_id ? `?task=${item.task_id}` : ""}`,
-    );
+    const query = item.task_id
+      ? `?task=${item.task_id}`
+      : item.type === "decision"
+        ? "?tab=decisions"
+        : "";
+    navigate(`/projects/${item.project_id}${query}`);
   }
 
   return (

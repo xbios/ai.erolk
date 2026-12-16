@@ -3,6 +3,7 @@ import { format, formatDistanceToNowStrict } from "date-fns";
 import { tr } from "date-fns/locale";
 import { twMerge } from "tailwind-merge";
 import type {
+  DecisionStatus,
   LinkKind,
   ReleaseEnvironment,
   ReleaseStatus,
@@ -168,6 +169,19 @@ export const RELEASE_STATUS_META: Record<ReleaseStatus, { label: string; badge: 
   failed: { label: "Başarısız", badge: "bg-rose-50 text-rose-700 ring-rose-200" },
   rolled_back: { label: "Geri alındı", badge: "bg-amber-50 text-amber-700 ring-amber-200" },
 };
+
+export const DECISION_STATUS_META: Record<DecisionStatus, { label: string; badge: string }> = {
+  proposed: { label: "Önerildi", badge: "bg-sky-50 text-sky-700 ring-sky-200" },
+  accepted: { label: "Kabul edildi", badge: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+  rejected: { label: "Reddedildi", badge: "bg-rose-50 text-rose-700 ring-rose-200" },
+  deprecated: { label: "Kullanımdan kalktı", badge: "bg-amber-50 text-amber-700 ring-amber-200" },
+  superseded: { label: "Yerine yenisi geçti", badge: "bg-slate-100 text-slate-500 ring-slate-200" },
+};
+
+/** 7 -> "ADR-007" (backend `decision_code` ile aynı biçim). */
+export function decisionCode(number: number): string {
+  return `ADR-${String(number).padStart(3, "0")}`;
+}
 
 const AVATAR_COLORS = [
   "bg-indigo-500",

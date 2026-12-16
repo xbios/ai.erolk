@@ -4,6 +4,9 @@ import type {
   AuthResponse,
   Comment,
   DashboardOverview,
+  Decision,
+  DecisionInput,
+  DecisionUpdate,
   Label,
   Member,
   Milestone,
@@ -214,6 +217,22 @@ export const api = {
       }),
     remove: (projectId: number, releaseId: number) =>
       request<void>(`/projects/${projectId}/releases/${releaseId}`, { method: "DELETE" }),
+  },
+
+  decisions: {
+    list: (projectId: number) => request<Decision[]>(`/projects/${projectId}/decisions`),
+    create: (projectId: number, input: DecisionInput) =>
+      request<Decision>(`/projects/${projectId}/decisions`, {
+        method: "POST",
+        body: body(input),
+      }),
+    update: (projectId: number, decisionId: number, input: DecisionUpdate) =>
+      request<Decision>(`/projects/${projectId}/decisions/${decisionId}`, {
+        method: "PATCH",
+        body: body(input),
+      }),
+    remove: (projectId: number, decisionId: number) =>
+      request<void>(`/projects/${projectId}/decisions/${decisionId}`, { method: "DELETE" }),
   },
 
   tasks: {

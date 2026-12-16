@@ -90,6 +90,7 @@ NOTIFICATION_ICONS: dict[NotificationType, str] = {
     NotificationType.COMMENT: "💬",
     NotificationType.SERVICE_DOWN: "🔴",
     NotificationType.SERVICE_RECOVERED: "🟢",
+    NotificationType.DECISION: "🧭",
 }
 
 COLUMN_ICONS: dict[TaskStatus, str] = {

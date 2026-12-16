@@ -98,7 +98,8 @@ export type NotificationType =
   | "assigned"
   | "comment"
   | "service_down"
-  | "service_recovered";
+  | "service_recovered"
+  | "decision";
 
 export interface AppNotification {
   id: number;
@@ -158,6 +159,46 @@ export interface ReleaseInput {
   commit_ref?: string | null;
   notes?: string;
   deployed_at?: string | null;
+}
+
+export type DecisionStatus = "proposed" | "accepted" | "rejected" | "deprecated" | "superseded";
+
+export interface DecisionBrief {
+  id: number;
+  number: number;
+  title: string;
+  status: DecisionStatus;
+}
+
+export interface Decision {
+  id: number;
+  project_id: number;
+  number: number;
+  title: string;
+  status: DecisionStatus;
+  context: string;
+  decision: string;
+  consequences: string;
+  superseded_by: DecisionBrief | null;
+  supersedes: DecisionBrief[];
+  author: UserBrief | null;
+  decided_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DecisionInput {
+  title: string;
+  status?: DecisionStatus;
+  context?: string;
+  decision?: string;
+  consequences?: string;
+  /** Yalnızca oluştururken: bu kararın yerine geçtiği karar. */
+  supersedes_id?: number | null;
+}
+
+export interface DecisionUpdate extends Partial<Omit<DecisionInput, "supersedes_id">> {
+  superseded_by_id?: number | null;
 }
 
 export interface TaskBrief {

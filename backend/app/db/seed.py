@@ -12,6 +12,7 @@ from app.core.security import hash_password, utcnow
 from app.db.session import engine
 from app.models.activity import Activity
 from app.models.comment import Comment
+from app.models.decision import Decision, DecisionStatus
 from app.models.notification import Notification, NotificationType
 from app.models.planning import (
     Milestone,
@@ -221,6 +222,87 @@ def seed_demo_data() -> None:
                 ),
             ]
         )
+
+        decision_specs = [
+            # (başlık, durum, yazar, gün önce, bağlam, karar, sonuçlar)
+            (
+                "Varsayılan veritabanı SQLite, üretimde PostgreSQL",
+                DecisionStatus.ACCEPTED,
+                owner,
+                40,
+                "Platform tek komutla ayağa kalkmalı; ekip üyeleri harici servis kurmadan "
+                "geliştirme yapabilmeli.",
+                "Varsayılan `DATABASE_URL` SQLite dosyasıdır. Üretimde aynı modellerle "
+                "PostgreSQL kullanılır; geçiş yalnızca bağlantı adresini değiştirir.",
+                "- Sıfır kurulumla başlangıç\n- Eşzamanlı yazmada SQLite sınırları var\n"
+                "- Dialect farkları için migration adımları iki veritabanında denenmeli",
+            ),
+            (
+                "Servis kontrolleri doğrudan httpx ile",
+                DecisionStatus.SUPERSEDED,
+                backend_dev,
+                30,
+                "İlk sürümde servis sağlığını basitçe ölçmek istiyoruz.",
+                "Her kontrol `httpx.get(url)` ile yapılır, yönlendirmeler otomatik izlenir.",
+                "- Hızlı uygulanır\n- İç ağ adreslerine istek atılabilir (SSRF riski)",
+            ),
+            (
+                "SSRF korumalı izleme istemcisi",
+                DecisionStatus.ACCEPTED,
+                backend_dev,
+                20,
+                "Kullanıcı tanımlı URL'ler sunucunun iç ağına erişim için kullanılabilir.",
+                "DNS yalnızca genel IP'lere çözülür, bağlantı çözülen IP'ye sabitlenir, "
+                "yönlendirmeler tek tek yeniden doğrulanır ve ortam proxy'leri kapatılır.",
+                "- İç ağ ve metadata uç noktaları korunur\n"
+                "- Özel ağdaki servisler izlenemez; gerekirse ayrı bir ajan gerekir",
+            ),
+            (
+                "Zamanlayıcı uygulama süreci içinde",
+                DecisionStatus.ACCEPTED,
+                owner,
+                18,
+                "Periyodik sağlık kontrolleri için ayrı worker ve kuyruk maliyetine "
+                "ilk sürümde girmek istemiyoruz.",
+                "Kontrol döngüsü FastAPI lifespan'ında asyncio görevi olarak çalışır.",
+                "- Ek servis yok\n- Tek instance varsayımı; ölçekte ARQ/Celery'ye taşınmalı",
+            ),
+            (
+                "Oturum için httpOnly cookie ve refresh token",
+                DecisionStatus.PROPOSED,
+                owner,
+                2,
+                "JWT şu an `localStorage` içinde tutuluyor; XSS durumunda token çalınabilir.",
+                "Erişim token'ı kısa ömürlü olur, refresh token httpOnly + SameSite "
+                "cookie'de tutulur.",
+                "- XSS'e karşı daha dayanıklı\n- CSRF koruması ve cookie ayarları gerekir",
+            ),
+        ]
+        decisions: list[Decision] = []
+        for number, (title, status, author, days_ago, context, body, consequences) in enumerate(
+            decision_specs, start=1
+        ):
+            decided = status in {DecisionStatus.ACCEPTED, DecisionStatus.SUPERSEDED}
+            decisions.append(
+                Decision(
+                    project_id=platform.id or 0,
+                    number=number,
+                    title=title,
+                    status=status,
+                    context=context,
+                    decision=body,
+                    consequences=consequences,
+                    author_id=author.id or 0,
+                    decided_at=now - timedelta(days=days_ago - 1) if decided else None,
+                    created_at=now - timedelta(days=days_ago),
+                    updated_at=now - timedelta(days=days_ago - 1),
+                )
+            )
+        platform.last_decision_number = len(decisions)
+        session.add_all([*decisions, platform])
+        session.flush()
+        decisions[1].superseded_by_id = decisions[2].id
+        session.add(decisions[1])
 
         task_specs = [
             # (başlık, durum, öncelik, atanan, gün önce, teslim, etiket anahtarları)

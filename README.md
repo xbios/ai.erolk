@@ -18,6 +18,9 @@ React + TypeScript arayüz, FastAPI + SQLModel API, tek komutla ayağa kalkan bi
   proje bağlantısı olarak seçilebilir (tarayıcı güvenliği nedeniyle yalnızca klasör adı kaydedilir);
   Markdown destekli proje notları (kurulum, mimari kararlar) proje hafızası olarak saklanır.
 - **Yol haritası** — teslim tarihli milestone'lar, otomatik ilerleme ve burndown grafiği.
+- **Mimari karar kayıtları (ADR)** — proje başına numaralı kararlar (`ADR-001`…) bağlam, karar ve
+  sonuçlar bölümleriyle; önerildi → kabul/red → kullanımdan kalktı / yerine yenisi geçti akışı,
+  "yerine yeni karar" ile karar zinciri; kabul edilen kararlar ekibe bildirilir.
 - **Sürüm kaydı** — ortam (development/staging/production), durum, commit ve notlarla deploy geçmişi.
 - **Bağımlılıklar** — görevler arası "engel" zinciri, panoda kilit göstergesi ve döngü koruması.
 - **Checklist ve süre takibi** — görev içi alt adımlar, tahmini/gerçekleşen saat ve zaman kayıtları.
@@ -139,6 +142,7 @@ Tüm uç noktalar `/api` altında; şema `/api/openapi.json`.
 | Bildirimler | `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all` |
 | Yol haritası | `GET/POST /projects/{id}/milestones`, `PATCH/DELETE /projects/{id}/milestones/{milestone_id}` |
 | Sürümler | `GET/POST /projects/{id}/releases`, `PATCH/DELETE /projects/{id}/releases/{release_id}` |
+| Kararlar (ADR) | `GET/POST /projects/{id}/decisions`, `GET/PATCH/DELETE /projects/{id}/decisions/{decision_id}` |
 | Yorumlar | `GET/POST /tasks/{id}/comments`, `DELETE /comments/{id}` |
 | Aktivite | `GET /projects/{id}/activity` |
 | Bağlantılar | `GET/POST /projects/{id}/links`, `PATCH/DELETE /projects/{id}/links/{link_id}` |

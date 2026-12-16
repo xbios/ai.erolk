@@ -1,12 +1,14 @@
 """Proje, üye ve etiket uç noktaları."""
 
 from fastapi import APIRouter, HTTPException, Query, status
+from sqlalchemy import update
 from sqlmodel import delete, or_, select
 
 from app.api.deps import CurrentUser, DbSession, get_project_for_user
 from app.core.security import utcnow
 from app.models.activity import Activity
 from app.models.comment import Comment
+from app.models.decision import Decision
 from app.models.notification import Notification
 from app.models.planning import Milestone, Release, TaskDependency
 from app.models.project import Project, ProjectMember, ProjectStatus, Role
@@ -166,6 +168,13 @@ def delete_project(project_id: int, current_user: CurrentUser, session: DbSessio
     session.execute(delete(ProjectNote).where(ProjectNote.project_id == project_id))  # type: ignore[arg-type]
     session.execute(delete(Milestone).where(Milestone.project_id == project_id))  # type: ignore[arg-type]
     session.execute(delete(Release).where(Release.project_id == project_id))  # type: ignore[arg-type]
+    # Kararlar birbirine (superseded_by_id) bağlı; önce bağları çöz, sonra sil.
+    session.execute(
+        update(Decision)
+        .where(Decision.project_id == project_id)  # type: ignore[arg-type]
+        .values(superseded_by_id=None)
+    )
+    session.execute(delete(Decision).where(Decision.project_id == project_id))  # type: ignore[arg-type]
     session.execute(delete(Notification).where(Notification.project_id == project_id))  # type: ignore[arg-type]
     session.execute(delete(ProjectMember).where(ProjectMember.project_id == project_id))  # type: ignore[arg-type]
     session.delete(project)

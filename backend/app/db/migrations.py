@@ -25,6 +25,16 @@ def ensure_legacy_columns(engine: Engine) -> None:
                     text("CREATE INDEX IF NOT EXISTS ix_task_milestone_id ON task (milestone_id)")
                 )
 
+        if "project" in tables:
+            project_columns = {column["name"] for column in inspector.get_columns("project")}
+            if "last_decision_number" not in project_columns:
+                connection.execute(
+                    text(
+                        "ALTER TABLE project ADD COLUMN "
+                        "last_decision_number INTEGER NOT NULL DEFAULT 0"
+                    )
+                )
+
         if "monitoredservice" in tables:
             service_columns = {
                 column["name"] for column in inspector.get_columns("monitoredservice")
@@ -57,7 +67,7 @@ def ensure_legacy_columns(engine: Engine) -> None:
             enum_type = enum_types.get("notificationtype")
             if enum_type is not None:
                 labels = set(enum_type["labels"])
-                for label in ("SERVICE_DOWN", "SERVICE_RECOVERED"):
+                for label in ("SERVICE_DOWN", "SERVICE_RECOVERED", "DECISION"):
                     if label not in labels:
                         connection.execute(
                             text(f"ALTER TYPE notificationtype ADD VALUE '{label}'")

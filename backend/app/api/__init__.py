@@ -6,6 +6,7 @@ from app.api.routes import (
     auth,
     comments,
     dashboard,
+    decisions,
     health,
     notifications,
     planning,
@@ -25,6 +26,7 @@ api_router.include_router(users.router)
 api_router.include_router(projects.router)
 api_router.include_router(project_context.router)
 api_router.include_router(planning.router)
+api_router.include_router(decisions.router)
 api_router.include_router(tasks.router)
 api_router.include_router(tracking.router)
 api_router.include_router(comments.router)

@@ -6,6 +6,7 @@ from sqlmodel import Session, func, select
 
 from app.models.activity import Activity
 from app.models.comment import Comment
+from app.models.decision import Decision
 from app.models.notification import Notification
 from app.models.planning import Milestone, Release, TaskDependency
 from app.models.project import Project, ProjectMember, Role
@@ -14,6 +15,7 @@ from app.models.task import Label, Task, TaskStatus
 from app.models.tracking import TaskChecklistItem, TimeEntry
 from app.models.user import User
 from app.schemas.comment import ActivityRead, CommentRead
+from app.schemas.decision import DecisionBrief, DecisionRead
 from app.schemas.notification import NotificationRead
 from app.schemas.planning import MilestoneBrief, MilestoneRead, ReleaseRead, TaskBrief
 from app.schemas.project import LabelRead, ProjectRead
@@ -233,6 +235,42 @@ def release_to_read(session: Session, release: Release) -> ReleaseRead:
         deployed_at=release.deployed_at,
         created_by=user_brief(session.get(User, release.created_by_id)),
         created_at=release.created_at,
+    )
+
+
+def decision_brief(decision: Decision | None) -> DecisionBrief | None:
+    if decision is None:
+        return None
+    return DecisionBrief(
+        id=decision.id or 0,
+        number=decision.number,
+        title=decision.title,
+        status=decision.status,
+    )
+
+
+def decision_to_read(session: Session, decision: Decision) -> DecisionRead:
+    superseded_by = (
+        session.get(Decision, decision.superseded_by_id) if decision.superseded_by_id else None
+    )
+    supersedes = session.exec(
+        select(Decision).where(Decision.superseded_by_id == decision.id).order_by(Decision.number)  # type: ignore[arg-type]
+    ).all()
+    return DecisionRead(
+        id=decision.id or 0,
+        project_id=decision.project_id,
+        number=decision.number,
+        title=decision.title,
+        status=decision.status,
+        context=decision.context,
+        decision=decision.decision,
+        consequences=decision.consequences,
+        superseded_by=decision_brief(superseded_by),
+        supersedes=[brief for item in supersedes if (brief := decision_brief(item))],
+        author=user_brief(session.get(User, decision.author_id)),
+        decided_at=decision.decided_at,
+        created_at=decision.created_at,
+        updated_at=decision.updated_at,
     )
 
 

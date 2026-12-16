@@ -42,6 +42,7 @@ Tasarım ilkeleri:
 | Sürüm kaydı | Ortam, durum, commit/tag, notlar | 1 ✅ (ek) |
 | Bağımlılık | Görev engelleri, panoda kilit, döngü koruması | 1 ✅ (ek) |
 | Checklist & süre | Görev alt adımları, tahmini/gerçekleşen saat, zaman kayıtları | 1 ✅ (ek) |
+| Karar kayıtları (ADR) | Numaralı mimari kararlar, durum akışı, yerine geçme zinciri, kabul bildirimi | 2 ✅ |
 | Bildirim | E-posta/in-app bildirim, mention | 2 |
 | Sprint | Sprint/milestone, burndown, kapasite | 2 |
 | Zaman takibi | Süre kaydı, Timesheet | 2 |
@@ -137,6 +138,7 @@ User ──< ProjectMember >── Project ──< Task ──< Comment
                               ├──< ProjectNote
                               ├──< Milestone ──< Task
                               ├──< Release
+                              ├──< Decision ──○ Decision (superseded_by)
                               ├──< Notification >── User
                               └──< MonitoredService ──< ServiceCheck
 ```
@@ -144,16 +146,17 @@ User ──< ProjectMember >── Project ──< Task ──< Comment
 | Tablo | Alanlar (özet) |
 |---|---|
 | `user` | email (unique), full_name, hashed_password, is_active |
-| `project` | key (unique, 2-10 karakter), name, description, status, owner_id |
+| `project` | key (unique, 2-10 karakter), name, description, status, owner_id, last_decision_number |
 | `projectmember` | project_id + user_id (unique), role: owner/admin/member/viewer |
 | `task` | title, description, status, priority, assignee_id, milestone_id, created_by_id, due_date, estimate_hours, position, completed_at |
 | `label` / `tasklabel` | proje bazlı etiket, görev-etiket bağlantısı |
 | `milestone` | title, description, due_date, completed_at |
 | `release` | version, environment, status, commit_ref, notes, deployed_at, created_by_id |
+| `decision` | project_id + number (unique), title, status, context, decision, consequences (Markdown), superseded_by_id, author_id, decided_at |
 | `taskdependency` | task_id + blocked_by_task_id (unique) |
 | `taskchecklistitem` | task_id, title, is_done, position |
 | `timeentry` | task_id, user_id, hours (0-24), note, spent_on |
-| `notification` | user_id (alıcı), actor_id, project_id, task_id, type (mention/assigned/comment), message, is_read |
+| `notification` | user_id (alıcı), actor_id, project_id, task_id, type (mention/assigned/comment/service_down/service_recovered/decision), message, is_read |
 | `comment` | task_id, author_id, body |
 | `activity` | project_id, actor_id, action (`task.created`…), message, entity |
 | `projectlink` | label, url, kind (repo/deploy/docs/design/ci/other) |
@@ -169,6 +172,7 @@ Durumlar:
 - Servis: `up | down | degraded | unknown`
 - Sürüm ortamı: `development | staging | production | other`
 - Sürüm durumu: `planned | deployed | failed | rolled_back`
+- Karar (ADR): `proposed → accepted | rejected`; `accepted → deprecated | superseded`
 - Rol hiyerarşisi: `viewer < member < admin < owner`
 
 ---
@@ -192,6 +196,7 @@ Tümü `/api` altında; şema `/api/openapi.json`, doküman `/api/docs`.
 | Bildirimler | `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all` |
 | Yol haritası | `GET/POST /projects/{id}/milestones`, `PATCH/DELETE /projects/{id}/milestones/{milestone_id}` |
 | Sürümler | `GET/POST /projects/{id}/releases`, `PATCH/DELETE /projects/{id}/releases/{release_id}` |
+| Kararlar (ADR) | `GET/POST /projects/{id}/decisions`, `GET/PATCH/DELETE /projects/{id}/decisions/{decision_id}` |
 | Yorumlar | `GET/POST /tasks/{id}/comments`, `DELETE /comments/{id}` |
 | Aktivite | `GET /projects/{id}/activity` |
 | Bağlantılar | `GET/POST /projects/{id}/links`, `PATCH/DELETE /projects/{id}/links/{link_id}` |
@@ -243,7 +248,8 @@ sürüm kaydı, görev bağımlılığı, checklist ve süre takibi.
 
 **Faz 2 — Ürünleşme (devam ediyor).**
 Tamamlanan: `⌘K` komut paleti · uygulama içi bildirimler (bahsetme/atama/yorum) · milestone +
-burndown · sürüm kaydı · görev bağımlılığı · checklist ve süre takibi · Telegram botu.
+burndown · sürüm kaydı · görev bağımlılığı · checklist ve süre takibi · Telegram botu ·
+mimari karar kayıtları (ADR).
 Kalan: dosya eki · sprint kapasitesi/velocity · Alembic migration'ları · rol bazlı ince yetkiler ·
 sayfalama · N+1 sorgu optimizasyonu · CI.
 
@@ -266,6 +272,9 @@ denetim dışa aktarma · çok kiracılı yapı · gözlemlenebilirlik (OpenTele
 | Telegram teslimi imleçle | `notification` tablosuna dokunmaz, yeniden başlatmada kayıp yok | — |
 | Demo seed varsayılan açık | İlk deneyim hızlı | `SEED_DEMO_DATA=false` |
 | Etiketler proje bazlı | Basit ve yeterli | Global etiket havuzu |
+| ADR numarası proje sayacından (`last_decision_number`) | Silinen kararın numarası tekrar verilmez; projeye bir kolon eklendi | — |
+| ADR'de `superseded` yalnızca bağlantıyla | Yerine geçen karar kabul edilmiş olmalı → zincirde döngü oluşamaz; bağlanmış karar silinemez (409) | Karar ↔ görev bağlantısı |
+| ADR kabul bildirimi tüm üyelere | Nadir ve önemli olay; Telegram'a da düşer | Bildirim tercihleri |
 
 ---
 
