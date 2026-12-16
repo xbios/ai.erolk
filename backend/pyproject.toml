@@ -1,7 +1,7 @@
 [project]
-name = "devtrack-api"
+name = "aierol-api"
 version = "0.1.0"
-description = "DevTrack — proje takip, geliştirme ve izleme platformu API"
+description = "aierol — proje takip, geliştirme ve izleme platformu API"
 readme = "../README.md"
 requires-python = ">=3.12"
 dependencies = [

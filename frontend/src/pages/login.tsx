@@ -89,11 +89,11 @@ export function LoginPage() {
 
       <div className="mt-5 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-3">
         <p className="text-[11px] font-medium text-slate-500">Demo hesabı</p>
-        <p className="mt-0.5 font-mono text-[11px] text-slate-600">demo@devtrack.dev / demo1234</p>
+        <p className="mt-0.5 font-mono text-[11px] text-slate-600">demo@aierol.dev / demo1234</p>
         <button
           type="button"
           onClick={() => {
-            setValue("email", "demo@devtrack.dev");
+            setValue("email", "demo@aierol.dev");
             setValue("password", "demo1234");
           }}
           className="mt-2 text-[11px] font-medium text-indigo-600 hover:text-indigo-700"

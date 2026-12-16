@@ -13,15 +13,15 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_name: str = "DevTrack API"
+    app_name: str = "aierol API"
     environment: str = "development"
     api_prefix: str = "/api"
 
-    secret_key: str = "devtrack-dev-secret-change-me-in-production"
+    secret_key: str = "aierol-dev-secret-change-me-in-production"
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 60 * 12
 
-    database_url: str = "sqlite:///./devtrack.db"
+    database_url: str = "sqlite:///./aierol.db"
 
     # Virgülle ayrılmış liste: "http://localhost:3000,http://127.0.0.1:3000"
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"

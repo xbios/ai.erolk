@@ -31,7 +31,7 @@ from app.models.user import User
 from app.schemas.task import TaskCreate, TaskMove
 from app.services.notifications import latest_notification_id
 
-logger = logging.getLogger("devtrack.telegram")
+logger = logging.getLogger("aierol.telegram")
 
 # Telegram'ın komut menüsüne kaydedilir (komut adları yalnızca a-z, 0-9, _).
 COMMANDS: list[tuple[str, str]] = [
@@ -116,8 +116,8 @@ DELIVERY_BATCH = 20
 DELIVERY_MAX_AGE = timedelta(hours=24)
 
 NOT_LINKED_TEXT = (
-    "Bu sohbet bir DevTrack hesabına bağlı değil.\n\n"
-    "DevTrack → <b>Ayarlar → Telegram</b> bölümünden <i>Telegram'ı bağla</i> deyin; "
+    "Bu sohbet bir aierol hesabına bağlı değil.\n\n"
+    "aierol → <b>Ayarlar → Telegram</b> bölümünden <i>Telegram'ı bağla</i> deyin; "
     "açılan bağlantıyla ya da verilen <code>/start KOD</code> komutuyla bağlanın."
 )
 
@@ -241,7 +241,7 @@ def _link_chat(
     if link is None or expires_at is None or expires_at < now:
         return (
             "Bağlantı kodu geçersiz veya süresi dolmuş.\n"
-            "DevTrack → Ayarlar → Telegram bölümünden yeni kod alın."
+            "aierol → Ayarlar → Telegram bölümünden yeni kod alın."
         )
 
     user = session.get(User, link.user_id)
@@ -571,7 +571,7 @@ def _cmd_unmute(session: Session, user: User, link: TelegramLink, args: str) -> 
 def _cmd_unlink(session: Session, user: User, link: TelegramLink, args: str) -> str:
     session.delete(link)
     session.commit()
-    return "Bağlantı kaldırıldı. Tekrar bağlanmak için DevTrack → Ayarlar → Telegram."
+    return "Bağlantı kaldırıldı. Tekrar bağlanmak için aierol → Ayarlar → Telegram."
 
 
 Handler = Callable[[Session, User, TelegramLink, str], str]

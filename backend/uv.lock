@@ -205,7 +205,7 @@ wheels = [
 ]
 
 [[package]]
-name = "devtrack-api"
+name = "aierol-api"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

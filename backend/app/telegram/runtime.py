@@ -23,7 +23,7 @@ from app.telegram.bot import (
 from app.telegram.client import TelegramApiError, TelegramClient
 from app.telegram.state import bot_state
 
-logger = logging.getLogger("devtrack.telegram")
+logger = logging.getLogger("aierol.telegram")
 
 
 class _Stopped(Exception):

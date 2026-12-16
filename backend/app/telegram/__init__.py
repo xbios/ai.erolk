@@ -1,1 +1,1 @@
-"""Telegram botu: bildirim teslimi ve komutlarla DevTrack erişimi."""
+"""Telegram botu: bildirim teslimi ve komutlarla aierol erişimi."""

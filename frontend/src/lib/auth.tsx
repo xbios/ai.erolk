@@ -39,10 +39,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void bootstrap();
 
     const onUnauthorized = () => setUser(null);
-    window.addEventListener("devtrack:unauthorized", onUnauthorized);
+    window.addEventListener("aierol:unauthorized", onUnauthorized);
     return () => {
       cancelled = true;
-      window.removeEventListener("devtrack:unauthorized", onUnauthorized);
+      window.removeEventListener("aierol:unauthorized", onUnauthorized);
     };
   }, []);
 

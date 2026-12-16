@@ -1,4 +1,4 @@
-"""DevTrack API — uygulama giriş noktası."""
+"""aierol API — uygulama giriş noktası."""
 
 import asyncio
 import logging
@@ -19,7 +19,7 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s",
 )
-logger = logging.getLogger("devtrack")
+logger = logging.getLogger("aierol")
 # httpx her istegin URL'sini INFO seviyesinde yazar; Telegram URL'leri bot token'i icerir.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 

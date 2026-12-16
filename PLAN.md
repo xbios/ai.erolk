@@ -1,4 +1,4 @@
-# DevTrack — Proje Takip, Geliştirme ve İzleme Platformu
+# aierol — Proje Takip, Geliştirme ve İzleme Platformu
 
 Bu doküman projenin **planlama fazının** çıktısıdır: kapsam, teknoloji seçimleri, mimari,
 veri modeli, API yüzeyi ve yol haritası. Uygulama bu plana göre kurulmuştur.

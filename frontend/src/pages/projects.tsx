@@ -96,7 +96,7 @@ function CreateProjectDialog({ open, onClose }: { open: boolean; onClose: () => 
         </Field>
 
         <Field label="Proje adı" htmlFor="name" error={errors.name?.message}>
-          <Input id="name" placeholder="DevTrack Platform" {...register("name")} />
+          <Input id="name" placeholder="aierol Platform" {...register("name")} />
         </Field>
 
         <Field label="Açıklama" htmlFor="description" error={errors.description?.message}>

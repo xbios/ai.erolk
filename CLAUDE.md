@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-DevTrack — project tracking + service monitoring platform. FastAPI/SQLModel backend (`backend/`), React 19 + Vite SPA (`frontend/`). User-facing strings, API error `detail` messages, docstrings and docs are in **Turkish**; keep new ones Turkish. Backend `logger` messages are kept ASCII (Windows console encoding). `PLAN.md` holds scope, data model, roadmap and design trade-offs — update it (and the README API table) when adding features/endpoints.
+aierol — project tracking + service monitoring platform. FastAPI/SQLModel backend (`backend/`), React 19 + Vite SPA (`frontend/`). User-facing strings, API error `detail` messages, docstrings and docs are in **Turkish**; keep new ones Turkish. Backend `logger` messages are kept ASCII (Windows console encoding). `PLAN.md` holds scope, data model, roadmap and design trade-offs — update it (and the README API table) when adding features/endpoints.
 
 ## Commands
 
@@ -20,7 +20,7 @@ Run from repo root (Windows/PowerShell is the primary dev environment; Python de
 | Format Python | `npm run format` |
 | Build frontend | `npm run build` (typecheck + `vite build` → `frontend/dist`) |
 
-There are no frontend tests; frontend verification is `npm --prefix frontend run typecheck` / build. Swagger at `http://localhost:8000/api/docs`. Demo login: `demo@devtrack.dev / demo1234`.
+There are no frontend tests; frontend verification is `npm --prefix frontend run typecheck` / build. Swagger at `http://localhost:8000/api/docs`. Demo login: `demo@aierol.dev / demo1234`.
 
 ## Backend architecture (`backend/app`)
 
@@ -29,7 +29,7 @@ There are no frontend tests; frontend verification is `npm --prefix frontend run
 - **Authorization** is centralized in `api/deps.py`: `CurrentUser` / `DbSession` annotated deps, and `get_project_for_user(session, project_id, user, min_role)` / `get_task_for_user(...)`. Role hierarchy `viewer < member < admin < owner` (`ROLE_LEVEL` in `models/project.py`); project owner is implicit `OWNER`. Non-members get **404**, insufficient role gets **403**.
 - **Serialization**: Read schemas are built explicitly via `services/serializers.py` (`task_to_read`, `project_to_read`, `service_to_read`, ...), not by returning ORM objects. Add new `*_to_read` helpers there.
 - **Side effects in mutations**: routes call `log_activity(...)` (`services/activity.py`) and `notify(...)` / `mentioned_users(...)` (`services/notifications.py`). These only `session.add`; **the caller commits**.
-- **Schema/migrations**: no Alembic yet. Tables come from `SQLModel.metadata.create_all`; every model must be imported in `models/__init__.py` to register metadata. When adding a column to an existing table (or a value to a Postgres enum like `notificationtype`), also add an idempotent step in `db/migrations.py::ensure_legacy_columns`, otherwise existing `devtrack.db` files break.
+- **Schema/migrations**: no Alembic yet. Tables come from `SQLModel.metadata.create_all`; every model must be imported in `models/__init__.py` to register metadata. When adding a column to an existing table (or a value to a Postgres enum like `notificationtype`), also add an idempotent step in `db/migrations.py::ensure_legacy_columns`, otherwise existing `aierol.db` files break.
 - **Monitoring** (`services/monitoring.py`): `run_due_checks` → `check_service`. Outbound requests are SSRF-hardened: DNS resolved via `_resolve_public_ip` (public IPs only), IP-pinned connection, redirects re-validated manually, env proxies disabled. Consecutive failures raise `alert_active` and send `SERVICE_DOWN` / `SERVICE_RECOVERED` notifications. Preserve these protections when changing the checker.
 - **Telegram bot** (`app/telegram/`): a second interface next to HTTP, started in the lifespan only when `TELEGRAM_BOT_TOKEN` is set. `runtime.py` long-polls `getUpdates` and runs a delivery loop; `bot.py` is the sync, network-free core (`handle_update`, `pending_deliveries`) and implements commands by **calling route functions directly** (`create_task`, `move_task`, `list_all_services`...) so authz/activity/notifications stay identical to the web UI. Accounts link via a one-time code (`POST /api/telegram/link-code` → bot `/start <code>`); notifications reach Telegram through a per-user cursor (`TelegramLink.last_notification_id`) over the existing `notification` table, so anything that calls `notify()` is delivered automatically. Route modules must not import `app.telegram.bot` (circular import via `app.api`); shared state lives in `telegram/state.py`. The token is part of request URLs: keep the `httpx` logger at WARNING (`main.py`) and pass errors through `TelegramClient.redact`.
 - **Config**: `core/config.py` (`pydantic-settings`, reads `backend/.env`; see `.env.example`). Timestamps are UTC (`core/security.utcnow`).
@@ -40,7 +40,7 @@ There are no frontend tests; frontend verification is `npm --prefix frontend run
 
 ## Frontend architecture (`frontend/src`)
 
-- All HTTP goes through `lib/api.ts` (`request<T>` + the `api` object grouped by resource). It uses relative `/api` (Vite proxies to `127.0.0.1:8000` in dev/preview), attaches the JWT from `localStorage` (`devtrack.token`), and on 401 clears it and dispatches `devtrack:unauthorized` (handled by `lib/auth.tsx`).
+- All HTTP goes through `lib/api.ts` (`request<T>` + the `api` object grouped by resource). It uses relative `/api` (Vite proxies to `127.0.0.1:8000` in dev/preview), attaches the JWT from `localStorage` (`aierol.token`), and on 401 clears it and dispatches `aierol:unauthorized` (handled by `lib/auth.tsx`).
 - `lib/types.ts` mirrors backend `schemas/*` by hand — keep both in sync when changing API contracts.
 - TanStack Query: shared `queryClient` and the `queryKeys` factory in `lib/query.ts`; use these keys for queries and invalidations.
 - API dates are UTC without offset; parse with `parseApiDate` in `lib/utils.ts`.

@@ -21,7 +21,7 @@ from tests.conftest import register_user
 @pytest.fixture
 def bot(monkeypatch):
     monkeypatch.setattr(settings, "telegram_bot_token", "123456:TEST-TOKEN")
-    monkeypatch.setattr(bot_state, "username", "devtrack_test_bot")
+    monkeypatch.setattr(bot_state, "username", "aierol_test_bot")
 
 
 def _chat_id() -> int:
@@ -67,7 +67,7 @@ def test_link_code_requires_configured_bot(client, auth):
 def test_link_flow_and_single_use_code(client, auth, bot):
     headers, _ = auth
     payload = client.post("/api/telegram/link-code", headers=headers).json()
-    assert payload["deep_link"] == f"https://t.me/devtrack_test_bot?start={payload['code']}"
+    assert payload["deep_link"] == f"https://t.me/aierol_test_bot?start={payload['code']}"
 
     chat_id = _chat_id()
     assert "bağlandı" in _send(chat_id, payload["start_command"])

@@ -48,7 +48,7 @@ def test_link_crud_validation_and_activity(client, auth, project):
 
     local_repo = client.post(
         f"/api/projects/{project['id']}/links",
-        json={"label": "Yerel depo", "url": "local-folder://devtrack", "kind": "local"},
+        json={"label": "Yerel depo", "url": "local-folder://aierol", "kind": "local"},
         headers=headers,
     )
     assert local_repo.status_code == 201, local_repo.text
@@ -56,7 +56,7 @@ def test_link_crud_validation_and_activity(client, auth, project):
 
     invalid_local_repo = client.post(
         f"/api/projects/{project['id']}/links",
-        json={"label": "Hatalı yerel depo", "url": "local-folder://devtrack", "kind": "repo"},
+        json={"label": "Hatalı yerel depo", "url": "local-folder://aierol", "kind": "repo"},
         headers=headers,
     )
     assert invalid_local_repo.status_code == 422

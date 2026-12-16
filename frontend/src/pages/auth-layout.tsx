@@ -44,7 +44,7 @@ export function AuthLayout({
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-400 to-indigo-700 text-sm font-bold text-white shadow-lg shadow-indigo-900/40">
             D
           </span>
-          <span className="text-sm font-semibold text-white">DevTrack</span>
+          <span className="text-sm font-semibold text-white">aierol</span>
         </div>
 
         <div className="relative max-w-md">
@@ -83,7 +83,7 @@ export function AuthLayout({
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-400 to-indigo-700 text-sm font-bold text-white">
               D
             </span>
-            <span className="text-sm font-semibold text-slate-900">DevTrack</span>
+            <span className="text-sm font-semibold text-slate-900">aierol</span>
           </div>
 
           <h2 className="text-2xl font-semibold tracking-tight text-slate-900">{title}</h2>

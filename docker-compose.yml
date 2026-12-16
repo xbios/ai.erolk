@@ -3,26 +3,26 @@
 #
 #   docker compose up -d
 #   backend/.env içine:
-#     DATABASE_URL=postgresql+psycopg://devtrack:devtrack@localhost:5432/devtrack
+#     DATABASE_URL=postgresql+psycopg://aierol:aierol@localhost:5432/aierol
 #   ve bağımlılık: cd backend && uv sync --extra postgres
 
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: devtrack-postgres
+    container_name: aierol-postgres
     environment:
-      POSTGRES_USER: devtrack
-      POSTGRES_PASSWORD: devtrack
-      POSTGRES_DB: devtrack
+      POSTGRES_USER: aierol
+      POSTGRES_PASSWORD: aierol
+      POSTGRES_DB: aierol
     ports:
       - "5432:5432"
     volumes:
-      - devtrack-pgdata:/var/lib/postgresql/data
+      - aierol-pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U devtrack -d devtrack"]
+      test: ["CMD-SHELL", "pg_isready -U aierol -d aierol"]
       interval: 5s
       timeout: 5s
       retries: 10
 
 volumes:
-  devtrack-pgdata:
+  aierol-pgdata:

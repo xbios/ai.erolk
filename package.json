@@ -1,8 +1,8 @@
 {
-  "name": "devtrack",
+  "name": "aierol",
   "version": "0.1.0",
   "private": true,
-  "description": "DevTrack — proje takip, geliştirme ve izleme platformu",
+  "description": "aierol — proje takip, geliştirme ve izleme platformu",
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,magenta \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "cd backend && uv run uvicorn app.main:app --reload --reload-dir app --host 127.0.0.1 --port 8000",
@@ -10,7 +10,7 @@
     "install:all": "npm --prefix frontend install && cd backend && uv sync",
     "build": "npm --prefix frontend run build",
     "test": "cd backend && uv run pytest",
-    "lint": "cd backend && uv run ruff check . && npm --prefix frontend run typecheck",
+    "lint": "cd backend && uv run ruff check . && npm --prefix ../frontend run typecheck",
     "format": "cd backend && uv run ruff format ."
   },
   "devDependencies": {

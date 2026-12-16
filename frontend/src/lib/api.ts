@@ -32,7 +32,7 @@ import type {
   User,
 } from "./types";
 
-const TOKEN_KEY = "devtrack.token";
+const TOKEN_KEY = "aierol.token";
 const BASE_URL = "/api";
 
 export class ApiError extends Error {
@@ -85,7 +85,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   if (response.status === 401) {
     clearToken();
-    window.dispatchEvent(new Event("devtrack:unauthorized"));
+    window.dispatchEvent(new Event("aierol:unauthorized"));
   }
 
   if (!response.ok) {

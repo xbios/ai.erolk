@@ -24,7 +24,7 @@ from app.models.service import MonitoredService, ServiceCheck, ServiceStatus
 from app.models.user import User
 from app.services.notifications import project_members
 
-logger = logging.getLogger("devtrack.monitoring")
+logger = logging.getLogger("aierol.monitoring")
 
 DEGRADED_LATENCY_MS = 2000
 ALERT_FAILURE_THRESHOLD = 2

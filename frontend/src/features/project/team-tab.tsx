@@ -164,7 +164,7 @@ export function TeamTab({ project, canManage }: { project: Project; canManage: b
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
         title="Ekibe üye ekle"
-        description="Kullanıcının önceden bir DevTrack hesabı olmalı."
+        description="Kullanıcının önceden bir aierol hesabı olmalı."
         footer={
           <>
             <Button variant="secondary" onClick={() => setDialogOpen(false)}>

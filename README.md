@@ -1,4 +1,4 @@
-# DevTrack
+# aierol
 
 Proje takip, geliştirme ve **servis izleme** platformu için tam çalışan bir başlangıç iskeleti.
 React + TypeScript arayüz, FastAPI + SQLModel API, tek komutla ayağa kalkan bir geliştirme ortamı.
@@ -75,7 +75,7 @@ npm run dev
 ### Demo hesabı
 
 ```
-demo@devtrack.dev / demo1234
+demo@aierol.dev / demo1234
 ```
 
 `SEED_DEMO_DATA=true` iken veritabanı boşsa örnek projeler (DEVT, MOB), 13 görev, yorumlar ve
@@ -157,7 +157,7 @@ Kimlik doğrulama: `Authorization: Bearer <token>` (12 saat geçerli).
 | --- | --- | --- |
 | `SECRET_KEY` | geliştirme anahtarı | **Üretimde değiştirin** |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `720` | Token ömrü |
-| `DATABASE_URL` | `sqlite:///./devtrack.db` | PostgreSQL için `postgresql+psycopg://...` |
+| `DATABASE_URL` | `sqlite:///./aierol.db` | PostgreSQL için `postgresql+psycopg://...` |
 | `CORS_ORIGINS` | `http://localhost:3000,...` | Virgülle ayrılmış liste |
 | `SEED_DEMO_DATA` | `true` | Demo veri |
 | `MONITORING_ENABLED` | `true` | Arka plan sağlık kontrolleri |
@@ -172,7 +172,7 @@ PostgreSQL ile çalıştırmak için:
 docker compose up -d
 cd backend
 uv sync --extra postgres
-# .env: DATABASE_URL=postgresql+psycopg://devtrack:devtrack@localhost:5432/devtrack
+# .env: DATABASE_URL=postgresql+psycopg://aierol:aierol@localhost:5432/aierol
 ```
 
 ## Testler

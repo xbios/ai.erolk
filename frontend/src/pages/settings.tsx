@@ -122,7 +122,7 @@ export function SettingsPage() {
             </div>
             <div>
               <p className="font-medium text-slate-800">Demo hesabı</p>
-              <p className="mt-0.5 font-mono text-[11px] text-slate-500">demo@devtrack.dev</p>
+              <p className="mt-0.5 font-mono text-[11px] text-slate-500">demo@aierol.dev</p>
               <p className="font-mono text-[11px] text-slate-500">demo1234</p>
               <Link to="/projects" className="mt-2 inline-block text-indigo-600 hover:text-indigo-700">
                 Projelere git →

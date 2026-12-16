@@ -34,7 +34,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           D
         </span>
         <div className="leading-tight">
-          <p className="text-sm font-semibold text-white">DevTrack</p>
+          <p className="text-sm font-semibold text-white">aierol</p>
           <p className="text-[11px] text-slate-400">proje · geliştirme · izleme</p>
         </div>
       </div>
@@ -149,7 +149,7 @@ export function AppShell() {
           </button>
 
           <div className="flex min-w-0 items-center gap-2 text-sm">
-            <span className="text-slate-400">DevTrack</span>
+            <span className="text-slate-400">aierol</span>
             <span className="text-slate-300">/</span>
             <span className="truncate font-medium text-slate-700">{current?.label ?? "Panel"}</span>
           </div>

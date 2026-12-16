@@ -27,9 +27,9 @@ from app.models.task import Label, Task, TaskPriority, TaskStatus
 from app.models.tracking import TaskChecklistItem, TimeEntry
 from app.models.user import User
 
-logger = logging.getLogger("devtrack.seed")
+logger = logging.getLogger("aierol.seed")
 
-DEMO_EMAIL = "demo@devtrack.dev"
+DEMO_EMAIL = "demo@aierol.dev"
 DEMO_PASSWORD = "demo1234"
 
 SETUP_NOTE = """# Geliştirme kurulumu
@@ -85,12 +85,12 @@ def seed_demo_data() -> None:
             hashed_password=hash_password(DEMO_PASSWORD),
         )
         backend_dev = User(
-            email="ayse@devtrack.dev",
+            email="ayse@aierol.dev",
             full_name="Ayşe Demir",
             hashed_password=hash_password("demo1234"),
         )
         designer = User(
-            email="mert@devtrack.dev",
+            email="mert@aierol.dev",
             full_name="Mert Yılmaz",
             hashed_password=hash_password("demo1234"),
         )
@@ -101,7 +101,7 @@ def seed_demo_data() -> None:
 
         platform = Project(
             key="DEVT",
-            name="DevTrack Platform",
+            name="aierol Platform",
             description="Proje takip ve izleme platformunun çekirdek geliştirmesi.",
             owner_id=owner.id or 0,
             created_at=now - timedelta(days=45),
@@ -177,13 +177,13 @@ def seed_demo_data() -> None:
                 ProjectLink(
                     project_id=platform.id or 0,
                     label="Depo (GitHub)",
-                    url="https://github.com/erolk/devtrack",
+                    url="https://github.com/erolk/aierol",
                     kind=LinkKind.REPO,
                 ),
                 ProjectLink(
                     project_id=platform.id or 0,
                     label="Staging",
-                    url="https://staging.devtrack.dev",
+                    url="https://staging.aierol.dev",
                     kind=LinkKind.DEPLOY,
                 ),
                 ProjectLink(
@@ -195,7 +195,7 @@ def seed_demo_data() -> None:
                 ProjectLink(
                     project_id=mobile.id or 0,
                     label="Tasarım dosyası",
-                    url="https://www.figma.com/file/devtrack-mobil",
+                    url="https://www.figma.com/file/aierol-mobil",
                     kind=LinkKind.DESIGN,
                 ),
             ]
