@@ -22,9 +22,10 @@ from app.api.routes.services import list_all_services
 from app.api.routes.tasks import STATUS_LABELS, create_task, move_task
 from app.core.security import utcnow
 from app.models.notification import Notification, NotificationType
+from app.models.planning import TaskDependency
 from app.models.project import Project, ProjectMember, ProjectStatus
 from app.models.service import ServiceStatus
-from app.models.task import Task, TaskPriority, TaskStatus
+from app.models.task import TASK_STATUS_ORDER, Task, TaskPriority, TaskStatus
 from app.models.telegram import TelegramLink
 from app.models.user import User
 from app.schemas.task import TaskCreate, TaskMove
@@ -39,6 +40,7 @@ COMMANDS: list[tuple[str, str]] = [
     ("yeni", "Görev oluştur: /yeni PROJE başlık"),
     ("durum", "Durum değiştir: /durum 12 devam"),
     ("tamam", "Görevi tamamla: /tamam 12"),
+    ("pano", "Proje panosu: /pano PROJE [durum]"),
     ("projeler", "Projelerim"),
     ("servisler", "Servis durumları"),
     ("bildirimler", "Okunmamış bildirimler"),
@@ -90,7 +92,26 @@ NOTIFICATION_ICONS: dict[NotificationType, str] = {
     NotificationType.SERVICE_RECOVERED: "🟢",
 }
 
+COLUMN_ICONS: dict[TaskStatus, str] = {
+    TaskStatus.BACKLOG: "🗂",
+    TaskStatus.TODO: "📋",
+    TaskStatus.IN_PROGRESS: "🚧",
+    TaskStatus.IN_REVIEW: "🔍",
+    TaskStatus.DONE: "✅",
+}
+STATUS_SLUGS: dict[TaskStatus, str] = {
+    TaskStatus.BACKLOG: "backlog",
+    TaskStatus.TODO: "yapilacak",
+    TaskStatus.IN_PROGRESS: "devam",
+    TaskStatus.IN_REVIEW: "inceleme",
+    TaskStatus.DONE: "tamam",
+}
+
 LIST_LIMIT = 25
+BOARD_COLUMN_LIMIT = 8
+BOARD_TITLE_MAX = 70
+# Telegram mesaj sınırı 4096 karakter; HTML etiketleri ve ek satırlar için pay bırakılır.
+MESSAGE_BUDGET = 3800
 DELIVERY_BATCH = 20
 DELIVERY_MAX_AGE = timedelta(hours=24)
 
@@ -172,11 +193,27 @@ def _task_line(task: Task, project_key: str | None) -> str:
     if project_key:
         parts.append(f"[{esc(project_key)}]")
     parts.append(esc(task.title))
-    line = " ".join(parts) + f" — <i>{STATUS_LABELS[task.status]}</i>"
-    if task.due_date:
-        overdue = task.due_date < utcnow().date() and task.status != TaskStatus.DONE
-        line += f" · {'⚠️ gecikti ' if overdue else '📅 '}{_format_day(task.due_date)}"
-    return line
+    return " ".join(parts) + f" — <i>{STATUS_LABELS[task.status]}</i>" + _due_suffix(task)
+
+
+def _due_suffix(task: Task) -> str:
+    if not task.due_date:
+        return ""
+    overdue = task.due_date < utcnow().date() and task.status != TaskStatus.DONE
+    return f" · {'⚠️ gecikti ' if overdue else '📅 '}{_format_day(task.due_date)}"
+
+
+def _fit(lines: list[str], overflow_hint: str) -> str:
+    """Satırları Telegram mesaj sınırına sığdırır; sığmayanların yerine ipucu yazar."""
+    kept: list[str] = []
+    size = len(overflow_hint) + 1
+    for index, line in enumerate(lines):
+        if size + len(line) + 1 > MESSAGE_BUDGET:
+            kept.append(f"… {len(lines) - index} satır daha. {overflow_hint}")
+            break
+        kept.append(line)
+        size += len(line) + 1
+    return "\n".join(kept)
 
 
 def format_notification(session: Session, notification: Notification) -> str:
@@ -365,8 +402,114 @@ def _cmd_projects(session: Session, user: User, link: TelegramLink, args: str) -
         lines.append(
             f"<b>{esc(project.key)}</b> — {esc(project.name)} · {open_count} açık görev{archived}"
         )
-    lines.append("\nProjeye göre görevler: <code>/gorevler ANAHTAR</code>")
+    lines.append(
+        "\nProjeye göre görevler: <code>/gorevler ANAHTAR</code> · pano: <code>/pano ANAHTAR</code>"
+    )
     return "\n".join(lines)
+
+
+def _board_summary(session: Session, user: User) -> str:
+    projects = _visible_projects(session, user)
+    if not projects:
+        return "Henüz bir projen yok."
+    lines = ["<b>Panolar</b>"]
+    for project in projects:
+        counts = dict(
+            session.exec(
+                select(Task.status, func.count())
+                .where(Task.project_id == project.id)
+                .group_by(Task.status)
+            ).all()
+        )
+        columns = " · ".join(
+            f"{COLUMN_ICONS[status]} {counts.get(status, 0)}" for status in TASK_STATUS_ORDER
+        )
+        archived = " · <i>arşiv</i>" if project.status == ProjectStatus.ARCHIVED else ""
+        lines.append(f"<b>{esc(project.key)}</b> — {esc(project.name)}{archived}\n{columns}")
+    lines.append(
+        "\n" + " ".join(f"{COLUMN_ICONS[s]} {STATUS_LABELS[s]}" for s in TASK_STATUS_ORDER)
+    )
+    lines.append("Pano: <code>/pano ANAHTAR</code> · tek kolon: <code>/pano ANAHTAR devam</code>")
+    return "\n".join(lines)
+
+
+def _board_line(task: Task, blocked: set[int], names: dict[int, str]) -> str:
+    title = task.title if len(task.title) <= BOARD_TITLE_MAX else task.title[:BOARD_TITLE_MAX] + "…"
+    lock = "🔒 " if task.id in blocked else ""
+    line = f"{lock}{PRIORITY_ICONS.get(task.priority, '')}<b>#{task.id}</b> {esc(title)}"
+    if task.assignee_id and task.assignee_id in names:
+        line += f" · 👤 {esc(names[task.assignee_id])}"
+    return line + _due_suffix(task)
+
+
+def _cmd_board(session: Session, user: User, link: TelegramLink, args: str) -> str:
+    parts = args.split()
+    if not parts:
+        return _board_summary(session, user)
+
+    project = _project_by_key(session, user, parts[0])
+    only: TaskStatus | None = None
+    if len(parts) > 1:
+        only = STATUS_ALIASES.get(_fold(parts[1]))
+        if only is None:
+            raise CommandError(
+                f"Bilinmeyen durum: <b>{esc(parts[1])}</b>\n"
+                "Durumlar: backlog, yapilacak, devam, inceleme, tamam"
+            )
+
+    tasks = session.exec(
+        select(Task).where(Task.project_id == project.id).order_by(Task.position, Task.id)
+    ).all()
+    by_status: dict[TaskStatus, list[Task]] = {status: [] for status in TASK_STATUS_ORDER}
+    for task in tasks:
+        by_status[task.status].append(task)
+
+    task_ids = [task.id for task in tasks if task.status != TaskStatus.DONE]
+    blocked = set(
+        session.exec(
+            select(TaskDependency.task_id)
+            .join(Task, Task.id == TaskDependency.blocked_by_task_id)
+            .where(TaskDependency.task_id.in_(task_ids or [-1]), Task.status != TaskStatus.DONE)
+        ).all()
+    )
+    assignee_ids = {task.assignee_id for task in tasks if task.assignee_id}
+    names = {
+        found.id: found.full_name.split()[0] if found.full_name.strip() else found.email
+        for found in session.exec(select(User).where(User.id.in_(assignee_ids or [-1]))).all()
+        if found.id is not None
+    }
+
+    header = f"<b>{esc(project.key)} · {esc(project.name)}</b>"
+    if only is not None:
+        column = by_status[only]
+        lines = [header, f"{COLUMN_ICONS[only]} <b>{STATUS_LABELS[only]}</b> ({len(column)})"]
+        if not column:
+            lines.append("<i>Bu kolonda görev yok.</i>")
+        lines += [_board_line(task, blocked, names) for task in column[:LIST_LIMIT]]
+        if len(column) > LIST_LIMIT:
+            lines.append(f"… ve {len(column) - LIST_LIMIT} görev daha")
+        return _fit(lines, "Görev detayı: /gorev NUMARA")
+
+    lines = [header]
+    for status in TASK_STATUS_ORDER:
+        column = by_status[status]
+        title = f"\n{COLUMN_ICONS[status]} <b>{STATUS_LABELS[status]}</b> ({len(column)})"
+        if status == TaskStatus.DONE:
+            # Tamamlananlar panoyu doldurmasın; tek kolon görünümünde listelenir.
+            lines.append(
+                title + (f" → <code>/pano {esc(project.key)} tamam</code>" if column else "")
+            )
+            continue
+        lines.append(title)
+        lines += [_board_line(task, blocked, names) for task in column[:BOARD_COLUMN_LIMIT]]
+        if len(column) > BOARD_COLUMN_LIMIT:
+            lines.append(
+                f"… ve {len(column) - BOARD_COLUMN_LIMIT} görev daha → "
+                f"<code>/pano {esc(project.key)} {STATUS_SLUGS[status]}</code>"
+            )
+    if not tasks:
+        lines.append("\n<i>Panoda henüz görev yok.</i>")
+    return _fit(lines, f"Tek kolon için: <code>/pano {esc(project.key)} devam</code>")
 
 
 def _cmd_services(session: Session, user: User, link: TelegramLink, args: str) -> str:
@@ -442,6 +585,7 @@ HANDLERS: dict[str, Handler] = {
     "yeni": _cmd_new,
     "durum": _cmd_status,
     "tamam": _cmd_done,
+    "pano": _cmd_board,
     "projeler": _cmd_projects,
     "servisler": _cmd_services,
     "bildirimler": _cmd_notifications,

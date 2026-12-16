@@ -156,6 +156,73 @@ def test_commands_respect_project_permissions(client, auth, project, bot):
     assert client.get(f"/api/tasks/{task['id']}", headers=headers).json()["status"] == "todo"
 
 
+def test_board_command(client, auth, project, bot):
+    headers, _ = auth
+    chat_id = _link(client, headers)
+    key = project["key"]
+    base = f"/api/projects/{project['id']}/tasks"
+
+    def create(title: str, **extra) -> dict:
+        response = client.post(base, json={"title": title, **extra}, headers=headers)
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    blocker = create("Altyapı <hazırlığı>", status="in_progress", priority="urgent")
+    blocked = create("Bağımlı iş", status="todo")
+    finished = create("Biten iş", status="done")
+    response = client.post(
+        f"/api/tasks/{blocked['id']}/dependencies",
+        json={"blocked_by_task_id": blocker["id"]},
+        headers=headers,
+    )
+    assert response.status_code in (200, 201), response.text
+
+    board = _send(chat_id, f"/pano {key.lower()}")
+    assert "<b>Devam ediyor</b> (1)" in board
+    assert f"‼️ <b>#{blocker['id']}</b> Altyapı &lt;hazırlığı&gt;" in board
+    assert f"🔒 <b>#{blocked['id']}</b>" in board
+    # Tamamlananlar yalnızca sayı olarak görünür.
+    assert "<b>Tamamlandı</b> (1)" in board
+    assert f"#{finished['id']}" not in board
+
+    done_column = _send(chat_id, f"/pano {key} Tamam")
+    assert f"#{finished['id']}" in done_column
+    assert f"#{blocker['id']}" not in done_column
+
+    for index in range(10):
+        create(f"Backlog işi {index}", status="backlog")
+    crowded = _send(chat_id, f"/pano {key}")
+    assert "… ve 2 görev daha" in crowded
+    assert f"/pano {key} backlog" in crowded
+    assert "Backlog işi 9" in _send(chat_id, f"/pano {key} backlog")
+
+    assert "Bilinmeyen durum" in _send(chat_id, f"/pano {key} uçuyor")
+    assert "projeniz yok" in _send(chat_id, "/pano YOKYOK")
+
+
+def test_board_permissions_and_summary(client, auth, project, bot):
+    headers, _ = auth
+    client.post(
+        f"/api/projects/{project['id']}/tasks", json={"title": "Pano görevi"}, headers=headers
+    )
+
+    viewer_headers, viewer = register_user(client, full_name="Pano İzleyici")
+    client.post(
+        f"/api/projects/{project['id']}/members",
+        json={"email": viewer["email"], "role": "viewer"},
+        headers=headers,
+    )
+    viewer_chat = _link(client, viewer_headers)
+    summary = _send(viewer_chat, "/pano")
+    assert project["key"] in summary
+    assert "Pano görevi" in _send(viewer_chat, f"/pano {project['key']}")
+
+    outsider_headers, _ = register_user(client, full_name="Pano Yabancı")
+    outsider_chat = _link(client, outsider_headers)
+    assert "projeniz yok" in _send(outsider_chat, f"/pano {project['key']}")
+    assert "Henüz bir projen yok" in _send(outsider_chat, "/pano")
+
+
 def test_notification_delivery_cursor_and_mute(client, auth, project, bot):
     headers, _ = auth
     member_headers, member = register_user(client, full_name="Telegram Üye")

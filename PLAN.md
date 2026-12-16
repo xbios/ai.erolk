@@ -36,7 +36,7 @@ Tasarım ilkeleri:
 | Panel | Metrik kartları, durum/öncelik dağılımı, 7 günlük tamamlama grafiği, yaklaşan teslimler | 1 ✅ |
 | Arama | Proje içi görev araması (başlık/açıklama), `⌘K` komut paleti | 1 ✅ |
 | Bildirim | Uygulama içi bildirim: bahsetme, atama, yorum; okundu durumu | 2 ✅ |
-| Telegram | Hesap bağlama, bildirim teslimi, görev/servis komutları | 2 ✅ |
+| Telegram | Hesap bağlama, bildirim teslimi, görev/servis komutları, pano okuma (`/pano`) | 2 ✅ |
 | Proje bağlamı | Genel bakış özeti, bağlantılar (depo/ortam/doküman), Markdown notlar | 1 ✅ |
 | Yol haritası | Teslim tarihli milestone, otomatik ilerleme, burndown | 1 ✅ (ek) |
 | Sürüm kaydı | Ortam, durum, commit/tag, notlar | 1 ✅ (ek) |

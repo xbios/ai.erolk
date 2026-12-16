@@ -25,7 +25,8 @@ React + TypeScript arayüz, FastAPI + SQLModel API, tek komutla ayağa kalkan bi
 - **Bildirimler** — bahsetme (`@Ad Soyad`), görev ataması ve yorum bildirimleri; okundu işaretleme.
 - **Telegram botu** — hesap Ayarlar'dan tek kullanımlık kodla bağlanır; bildirimler Telegram'a
   da gönderilir, `/gorevler`, `/yeni`, `/durum`, `/tamam`, `/servisler` gibi komutlarla görevler
-  sohbetten yönetilir (long-polling: webhook/public URL gerekmez).
+  sohbetten yönetilir; `/pano PROJE [durum]` Kanban panosunu kolon kolon okur (long-polling:
+  webhook/public URL gerekmez).
 - **Servis izleme** — düzenlenebilir/duraklatılabilir HTTP kontrolleri, 24s uptime, 24s/7g/30g
   gecikme grafiği, art arda başarısız kontrol ve iyileşme bildirimleri.
 - **Panel** — açık görevler, tamamlanma oranı, geciken işler, haftalık akış grafiği, durum dağılımı.
