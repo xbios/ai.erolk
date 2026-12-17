@@ -52,6 +52,8 @@ export interface Project {
   member_count: number;
   task_count: number;
   done_count: number;
+  /** Servis düşünce otomatik olay görevi açılır. */
+  incident_tasks_enabled: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -264,6 +266,8 @@ export interface Task {
   position: number;
   labels: Label[];
   comment_count: number;
+  /** Olay görevi ise düşen servis (servis silindiyse null). */
+  incident_service: ServiceBrief | null;
   completed_at: string | null;
   created_at: string;
   updated_at: string;
@@ -287,6 +291,11 @@ export interface Activity {
   created_at: string;
 }
 
+export interface ServiceBrief {
+  id: number;
+  name: string;
+}
+
 export interface Service {
   id: number;
   project_id: number;
@@ -303,6 +312,10 @@ export interface Service {
   last_latency_ms: number | null;
   last_error: string | null;
   uptime_24h: number | null;
+  /** Süren kesintinin ilk başarısız kontrolü. */
+  down_since: string | null;
+  /** Servisin açık (tamamlanmamış) olay görevi. */
+  open_incident: TaskBrief | null;
   created_at: string;
 }
 

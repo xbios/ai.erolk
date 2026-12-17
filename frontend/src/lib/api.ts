@@ -155,7 +155,15 @@ export const api = {
     get: (id: number) => request<Project>(`/projects/${id}`),
     create: (input: { key: string; name: string; description?: string }) =>
       request<Project>("/projects", { method: "POST", body: body(input) }),
-    update: (id: number, input: { name?: string; description?: string; status?: string }) =>
+    update: (
+      id: number,
+      input: {
+        name?: string;
+        description?: string;
+        status?: string;
+        incident_tasks_enabled?: boolean;
+      },
+    ) =>
       request<Project>(`/projects/${id}`, { method: "PATCH", body: body(input) }),
     remove: (id: number) => request<void>(`/projects/${id}`, { method: "DELETE" }),
   },

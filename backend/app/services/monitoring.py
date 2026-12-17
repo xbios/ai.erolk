@@ -22,6 +22,7 @@ from app.models.notification import Notification, NotificationType
 from app.models.project import Project
 from app.models.service import MonitoredService, ServiceCheck, ServiceStatus
 from app.models.user import User
+from app.services.incidents import handle_service_down, handle_service_recovered
 from app.services.notifications import project_members
 
 logger = logging.getLogger("aierol.monitoring")
@@ -151,24 +152,17 @@ async def check_service(session: Session, service: MonitoredService) -> ServiceC
     service.last_error = error
 
     if ok:
-        service.consecutive_failures = 0
         if service.alert_active:
-            _notify_project_members(
-                session,
-                service,
-                NotificationType.SERVICE_RECOVERED,
-                f'"{service.name}" servisi yeniden yanıt veriyor.',
-            )
+            _raise_alert(session, service, recovered_at=checked_at)
             service.alert_active = False
+        service.consecutive_failures = 0
+        service.down_since = None
     else:
+        if service.down_since is None:
+            service.down_since = checked_at
         service.consecutive_failures += 1
         if service.consecutive_failures >= ALERT_FAILURE_THRESHOLD and not service.alert_active:
-            _notify_project_members(
-                session,
-                service,
-                NotificationType.SERVICE_DOWN,
-                f'"{service.name}" servisi art arda {service.consecutive_failures} kontrolde başarısız oldu.',
-            )
+            _raise_alert(session, service)
             service.alert_active = True
 
     session.add(check)
@@ -178,12 +172,13 @@ async def check_service(session: Session, service: MonitoredService) -> ServiceC
     return check
 
 
-def _notify_project_members(
-    session: Session,
-    service: MonitoredService,
-    notification_type: NotificationType,
-    message: str,
+def _raise_alert(
+    session: Session, service: MonitoredService, recovered_at: datetime | None = None
 ) -> None:
+    """Düşme (`recovered_at` yok) veya düzelme bildirimini üretir, olay görevini günceller.
+
+    Bildirimler proje sahibi adına üretilir ve olay görevine bağlanır; commit çağırana aittir.
+    """
     project = session.get(Project, service.project_id)
     if project is None:
         logger.error(
@@ -198,12 +193,25 @@ def _notify_project_members(
         )
         return
 
+    if recovered_at is None:
+        incident = handle_service_down(session, service, project, actor)
+        notification_type = NotificationType.SERVICE_DOWN
+        message = (
+            f'"{service.name}" servisi art arda {service.consecutive_failures} kontrolde '
+            "başarısız oldu."
+        )
+    else:
+        incident = handle_service_recovered(session, service, actor, recovered_at)
+        notification_type = NotificationType.SERVICE_RECOVERED
+        message = f'"{service.name}" servisi yeniden yanıt veriyor.'
+
     for member in project_members(session, project):
         session.add(
             Notification(
                 user_id=member.id or 0,
                 actor_id=actor.id or 0,
                 project_id=project.id or 0,
+                task_id=incident.id if incident else None,
                 type=notification_type,
                 message=message,
             )

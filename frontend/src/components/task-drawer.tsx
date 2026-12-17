@@ -21,7 +21,7 @@ import { Drawer } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { Input, Select, Textarea } from "./ui/form";
 import { Avatar, EmptyState, Spinner } from "./ui/misc";
-import { LabelChip, PriorityBadge, StatusBadge } from "./badges";
+import { IncidentBadge, LabelChip, PriorityBadge, StatusBadge } from "./badges";
 import { OPEN_TASK_STATUSES, api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { queryKeys } from "../lib/query";
@@ -288,6 +288,7 @@ export function TaskDrawer({
             </span>
             <StatusBadge status={task.status} />
             <PriorityBadge priority={task.priority} />
+            {task.incident_service ? <IncidentBadge service={task.incident_service} /> : null}
             {task.labels.map((label) => (
               <LabelChip key={label.id} label={label} />
             ))}

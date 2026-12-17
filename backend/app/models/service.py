@@ -35,6 +35,8 @@ class MonitoredService(SQLModel, table=True):
     last_error: str | None = Field(default=None, max_length=500)
     consecutive_failures: int = Field(default=0, ge=0)
     alert_active: bool = Field(default=False)
+    # Süren kesintinin ilk başarısız kontrolü; servis düzelince sıfırlanır.
+    down_since: datetime | None = Field(default=None)
 
     created_at: datetime = Field(default_factory=utcnow)
 

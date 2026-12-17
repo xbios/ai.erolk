@@ -8,6 +8,7 @@ import {
   Pencil,
   Play,
   RefreshCw,
+  Siren,
   Trash2,
 } from "lucide-react";
 import {
@@ -21,11 +22,12 @@ import {
 } from "recharts";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
+import { Link } from "react-router-dom";
 import { ServiceStatusBadge } from "./badges";
 import { ServiceDialog } from "./service-dialog";
 import { api } from "../lib/api";
 import type { Service } from "../lib/types";
-import { cn, errorMessage, formatDate, formatRelative, SERVICE_META } from "../lib/utils";
+import { cn, errorMessage, formatDate, formatRelative, SERVICE_META, taskCode } from "../lib/utils";
 
 export function ServiceCard({
   service,
@@ -43,6 +45,9 @@ export function ServiceCard({
   function invalidate() {
     void queryClient.invalidateQueries({ queryKey: ["services"] });
     void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    // Kontrol olay görevi açabilir/yorum ekleyebilir; silme olay görevlerinin bağını kaldırır.
+    void queryClient.invalidateQueries({ queryKey: ["tasks", service.project_id] });
+    void queryClient.invalidateQueries({ queryKey: ["notifications"] });
   }
 
   const check = useMutation({
@@ -148,6 +153,29 @@ export function ServiceCard({
         <p className="mt-2 line-clamp-2 rounded-md bg-rose-50 px-2 py-1 text-[11px] text-rose-600">
           {service.last_error}
         </p>
+      ) : null}
+
+      {service.open_incident || service.down_since ? (
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+          {service.down_since ? (
+            <span className="text-rose-600" title={formatDate(service.down_since, "d MMM yyyy HH:mm")}>
+              Kesinti {formatRelative(service.down_since)} başladı
+            </span>
+          ) : null}
+          {service.open_incident ? (
+            <Link
+              to={`/projects/${service.project_id}?task=${service.open_incident.id}`}
+              className="inline-flex items-center gap-1 rounded bg-rose-50 px-1.5 py-0.5 font-medium text-rose-700 ring-1 ring-inset ring-rose-200 hover:bg-rose-100"
+              title={service.open_incident.title}
+            >
+              <Siren className="h-3 w-3" />
+              Açık olay
+              {service.project_key
+                ? ` · ${taskCode(service.project_key, service.open_incident.number)}`
+                : ""}
+            </Link>
+          ) : null}
+        </div>
       ) : null}
 
       <div className="mt-3 flex items-center gap-2">

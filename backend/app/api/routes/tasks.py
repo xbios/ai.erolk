@@ -3,7 +3,7 @@
 import re
 
 from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import delete, func, or_
+from sqlalchemy import delete, or_, update
 from sqlmodel import Session, select
 
 from app.api.deps import CurrentUser, DbSession, get_project_for_user, get_task_for_user
@@ -19,8 +19,11 @@ from app.services.activity import log_activity
 from app.services.notifications import notify
 from app.services.pagination import count_rows, paginate
 from app.services.serializers import task_to_read, tasks_to_read
+from app.services.tasks import next_task_number, next_task_position
 
 router = APIRouter(tags=["tasks"])
+
+SERVICE_NOTIFICATIONS = (NotificationType.SERVICE_DOWN, NotificationType.SERVICE_RECOVERED)
 
 # "12", "#12" veya "DEVT-12" biçimindeki aramalar görev numarasıyla da eşleşir.
 TASK_NUMBER_PATTERN = re.compile(r"^(?:#|[A-Za-z][A-Za-z0-9]*-)?(\d{1,9})$")
@@ -32,24 +35,6 @@ STATUS_LABELS: dict[TaskStatus, str] = {
     TaskStatus.IN_REVIEW: "İncelemede",
     TaskStatus.DONE: "Tamamlandı",
 }
-
-
-def _next_position(session: Session, project_id: int, task_status: TaskStatus) -> int:
-    current = session.exec(
-        select(func.max(Task.position)).where(
-            Task.project_id == project_id, Task.status == task_status
-        )
-    ).one()
-    return 0 if current is None else current + 1
-
-
-def _next_number(session: Session, project: Project) -> int:
-    """Proje görev sayacını ilerletir; silinmiş numaralar tekrar verilmez."""
-    current = session.exec(select(func.max(Task.number)).where(Task.project_id == project.id)).one()
-    number = max(project.last_task_number, current or 0) + 1
-    project.last_task_number = number
-    session.add(project)
-    return number
 
 
 def _resolve_labels(session: Session, project_id: int, label_ids: list[int]) -> list[Label]:
@@ -163,7 +148,7 @@ def create_task(
 
     task = Task(
         project_id=project_id,
-        number=_next_number(session, project),
+        number=next_task_number(session, project),
         title=payload.title,
         description=payload.description.strip(),
         status=payload.status,
@@ -173,7 +158,7 @@ def create_task(
         created_by_id=current_user.id or 0,
         due_date=payload.due_date,
         estimate_hours=payload.estimate_hours,
-        position=_next_position(session, project_id, payload.status),
+        position=next_task_position(session, project_id, payload.status),
         completed_at=utcnow() if payload.status == TaskStatus.DONE else None,
         labels=labels,
     )
@@ -237,7 +222,7 @@ def update_task(
 
     if "status" in data and data["status"] != old_status:
         task.completed_at = utcnow() if task.status == TaskStatus.DONE else None
-        task.position = _next_position(session, task.project_id, task.status)
+        task.position = next_task_position(session, task.project_id, task.status)
         session.add(task)
         session.flush()
         _reorder(session, task.project_id, old_status)
@@ -352,6 +337,12 @@ def delete_task(task_id: int, current_user: CurrentUser, session: DbSession) -> 
     )
     session.execute(delete(TaskChecklistItem).where(TaskChecklistItem.task_id == task_id))
     session.execute(delete(TimeEntry).where(TimeEntry.task_id == task_id))
+    # Servis düşme/düzelme bildirimleri izleme geçmişidir: görev silinse de kalır.
+    session.execute(
+        update(Notification)
+        .where(Notification.task_id == task_id, Notification.type.in_(SERVICE_NOTIFICATIONS))  # type: ignore[attr-defined]
+        .values(task_id=None)
+    )
     session.execute(delete(Notification).where(Notification.task_id == task_id))
     session.delete(task)
 

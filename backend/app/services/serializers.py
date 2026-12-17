@@ -22,10 +22,11 @@ from app.schemas.decision import DecisionBrief, DecisionRead
 from app.schemas.notification import NotificationRead
 from app.schemas.planning import MilestoneBrief, MilestoneRead, ReleaseRead, TaskBrief
 from app.schemas.project import LabelRead, ProjectRead
-from app.schemas.service import ServiceRead
+from app.schemas.service import ServiceBrief, ServiceRead
 from app.schemas.task import TaskRead
 from app.schemas.tracking import ChecklistItemRead
 from app.schemas.user import UserBrief
+from app.services.incidents import open_incident
 
 
 def user_brief(user: User | None) -> UserBrief | None:
@@ -69,6 +70,7 @@ def project_to_read(session: Session, project: Project, viewer: User) -> Project
         member_count=member_count,
         task_count=task_count,
         done_count=done_count,
+        incident_tasks_enabled=project.incident_tasks_enabled,
         created_at=project.created_at,
         updated_at=project.updated_at,
     )
@@ -144,6 +146,20 @@ def tasks_to_read(session: Session, tasks: Sequence[Task]) -> list[TaskRead]:
         ).all()
     )
 
+    service_ids = {task.incident_service_id for task in tasks if task.incident_service_id}
+    incident_services = (
+        {
+            service_id: ServiceBrief(id=service_id, name=name)
+            for service_id, name in session.exec(
+                select(MonitoredService.id, MonitoredService.name).where(
+                    MonitoredService.id.in_(service_ids)
+                )
+            )
+        }
+        if service_ids
+        else {}
+    )
+
     return [
         _task_read(
             task,
@@ -155,6 +171,9 @@ def tasks_to_read(session: Session, tasks: Sequence[Task]) -> list[TaskRead]:
             checklist=checklists[task.id],
             logged_hours=logged_hours.get(task.id),
             comment_count=comment_counts.get(task.id, 0),
+            incident_service=incident_services.get(task.incident_service_id)
+            if task.incident_service_id
+            else None,
         )
         for task in tasks
     ]
@@ -171,6 +190,7 @@ def _task_read(
     checklist: list[TaskChecklistItem],
     logged_hours: float | None,
     comment_count: int,
+    incident_service: ServiceBrief | None = None,
 ) -> TaskRead:
     return TaskRead(
         id=task.id or 0,
@@ -209,6 +229,7 @@ def _task_read(
         ],
         logged_hours=round(float(logged_hours or 0), 2),
         comment_count=int(comment_count),
+        incident_service=incident_service,
         completed_at=task.completed_at,
         created_at=task.created_at,
         updated_at=task.updated_at,
@@ -272,6 +293,15 @@ def service_to_read(
         last_latency_ms=service.last_latency_ms,
         last_error=service.last_error,
         uptime_24h=service_uptime(session, service.id or 0),
+        down_since=service.down_since,
+        open_incident=TaskBrief(
+            id=incident.id or 0,
+            number=incident.number,
+            title=incident.title,
+            status=incident.status,
+        )
+        if (incident := open_incident(session, service.id or 0))
+        else None,
         created_at=service.created_at,
     )
 

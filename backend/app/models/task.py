@@ -70,6 +70,10 @@ class Task(SQLModel, table=True):
     estimate_hours: float | None = Field(default=None, ge=0)
     position: int = Field(default=0)
     completed_at: datetime | None = Field(default=None)
+    # Olay görevi ise düşen servis; servis silinince bağ kalkar, görev kalır.
+    incident_service_id: int | None = Field(
+        default=None, foreign_key="monitoredservice.id", index=True, ondelete="SET NULL"
+    )
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 

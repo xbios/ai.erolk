@@ -151,9 +151,9 @@ User ──< ProjectMember >── Project ──< Task ──< Comment
 | Tablo | Alanlar (özet) |
 |---|---|
 | `user` | email (unique), full_name, hashed_password, is_active |
-| `project` | key (unique, 2-10 karakter), name, description, status, owner_id, last_decision_number, last_task_number |
+| `project` | key (unique, 2-10 karakter), name, description, status, owner_id, last_decision_number, last_task_number, incident_tasks_enabled (varsayılan açık) |
 | `projectmember` | project_id + user_id (unique), role: owner/admin/member/viewer |
-| `task` | number (proje içi, `(project_id, number)` unique), title, description, status, priority, assignee_id, milestone_id, created_by_id, due_date, estimate_hours, position, completed_at |
+| `task` | number (proje içi, `(project_id, number)` unique), title, description, status, priority, assignee_id, milestone_id, created_by_id, due_date, estimate_hours, position, completed_at, incident_service_id (olay görevinin servisi; servis silinince NULL) |
 | `label` / `tasklabel` | proje bazlı etiket, görev-etiket bağlantısı |
 | `milestone` | title, description, due_date, completed_at |
 | `release` | version, environment, status, commit_ref, notes, deployed_at, created_by_id |
@@ -166,7 +166,7 @@ User ──< ProjectMember >── Project ──< Task ──< Comment
 | `activity` | project_id, actor_id, action (`task.created`…), message, entity |
 | `projectlink` | label, url, kind (repo/deploy/docs/design/ci/other) |
 | `projectnote` | title, body (Markdown), author_id, updated_at |
-| `monitoredservice` | name, url, method, expected_status, interval_seconds, last_status, last_latency_ms |
+| `monitoredservice` | name, url, method, expected_status, interval_seconds, last_status, last_latency_ms, consecutive_failures, alert_active, down_since (süren kesintinin başlangıcı) |
 | `servicecheck` | service_id, status_code, latency_ms, ok, error, checked_at |
 | `telegramlink` | user_id (unique), chat_id (unique, BigInteger), link_code + code_expires_at, notifications_enabled, last_notification_id (teslim imleci) |
 
@@ -257,7 +257,8 @@ sürüm kaydı, görev bağımlılığı, checklist ve süre takibi.
 Tamamlanan: `⌘K` komut paleti · uygulama içi bildirimler (bahsetme/atama/yorum) · milestone +
 burndown · sürüm kaydı · görev bağımlılığı · checklist ve süre takibi · Telegram botu ·
 mimari karar kayıtları (ADR) · CI (GitHub Actions) · Alembic migration'ları ·
-imleçli sayfalama (pano kolon başına 50 görev) · görev listesinde N+1 sorgu giderildi.
+imleçli sayfalama (pano kolon başına 50 görev) · görev listesinde N+1 sorgu giderildi ·
+olay görevi (servis düşünce otomatik `urgent` görev, kesinti süresi yorumu).
 Kalan: dosya eki · sprint kapasitesi/velocity · rol bazlı ince yetkiler.
 
 **Faz 3 — Ölçek ve operasyon.**
@@ -279,6 +280,10 @@ denetim dışa aktarma · çok kiracılı yapı · gözlemlenebilirlik (OpenTele
 | Pano kolon başına sayfalı | Her durum kolonu kendi 50'lik sayfasını yükler; eski 300 görev sınırı sessizce görev gizliyordu | Kolon içi sürükle-bırak sıralaması |
 | Görev okumada toplu yükleme (`tasks_to_read`) | Sayfa boyutundan bağımsız sabit sorgu sayısı (≈9); kod tek görev yolundan biraz daha uzun | — |
 | Zamanlayıcı uygulama içinde | Ek servis yok; tek instance varsayımı | ARQ/Celery worker |
+| Olay görevi varsayılan açık | Özellik kurulumsuz çalışır; gürültü servis başına tek açık olay ve proje ayarıyla sınırlanır | Bakım penceresinde olay açılmaz |
+| Tek açık olay sorguyla sağlanır | "Servise bağlı, `done` olmayan görev" sorgusu; tek instance varsayımıyla yeterli, iki instance'ta çift görev açılabilir | Ölçekte kısmi unique index veya kilit |
+| Otomatik görev ve yorumlar proje sahibi adına | Sistem kullanıcısı yok; yorumlar `İzleme:` önekiyle ayırt edilir | Sistem/bot aktörü |
+| Olay görevi servis düzelince kapanmaz | Kök neden ve postmortem ekibin işi; yalnızca kesinti süresi yorum olarak eklenir | Postmortem şablonu (Faz B) |
 | Telegram long-polling (uygulama içinde) | Public URL/webhook gerekmez; tek instance, bildirimler ≤5 sn gecikmeli | Ölçekte webhook + kuyruk |
 | Telegram teslimi imleçle | `notification` tablosuna dokunmaz, yeniden başlatmada kayıp yok | — |
 | Demo seed varsayılan açık | İlk deneyim hızlı | `SEED_DEMO_DATA=false` |

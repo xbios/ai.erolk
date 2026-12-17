@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { Button } from "../../components/ui/button";
 import { LoadMore } from "../../components/ui/load-more";
 import { Avatar, Skeleton } from "../../components/ui/misc";
-import { LabelChip } from "../../components/badges";
+import { IncidentBadge, LabelChip } from "../../components/badges";
 import { api } from "../../lib/api";
 import { queryKeys } from "../../lib/query";
 import type { Page, Task, TaskStatus } from "../../lib/types";
@@ -57,8 +57,9 @@ function TaskCard({
         </time>
       </div>
 
-      {task.labels.length > 0 ? (
+      {task.incident_service || task.labels.length > 0 ? (
         <div className="mb-2 flex flex-wrap gap-1">
+          {task.incident_service ? <IncidentBadge service={task.incident_service} /> : null}
           {task.labels.slice(0, 3).map((label) => (
             <LabelChip key={label.id} label={label} />
           ))}

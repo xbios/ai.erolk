@@ -1,4 +1,12 @@
-import type { Label, Role, ServiceStatus, TaskPriority, TaskStatus } from "../lib/types";
+import { Siren } from "lucide-react";
+import type {
+  Label,
+  Role,
+  ServiceBrief,
+  ServiceStatus,
+  TaskPriority,
+  TaskStatus,
+} from "../lib/types";
 import { PRIORITY_META, ROLE_META, SERVICE_META, STATUS_META } from "../lib/utils";
 import { Badge } from "./ui/misc";
 
@@ -26,6 +34,19 @@ export function ServiceStatusBadge({ status }: { status: ServiceStatus }) {
     <Badge className={meta.badge} dot={meta.dot}>
       {meta.label}
     </Badge>
+  );
+}
+
+/** Servis düşünce izlemenin açtığı olay görevi. */
+export function IncidentBadge({ service }: { service: ServiceBrief }) {
+  return (
+    <span
+      className="inline-flex max-w-full items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700 ring-1 ring-inset ring-rose-200"
+      title={`Olay görevi: "${service.name}" servisi yanıt vermedi`}
+    >
+      <Siren className="h-3 w-3 shrink-0" />
+      <span className="truncate">Olay · {service.name}</span>
+    </span>
   );
 }
 

@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Siren } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader } from "../../components/ui/card";
 import { Dialog } from "../../components/ui/dialog";
@@ -56,6 +56,18 @@ export function ProjectSettings({
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       toast.success("Proje güncellendi");
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  const toggleIncidents = useMutation({
+    mutationFn: (enabled: boolean) =>
+      api.projects.update(project.id, { incident_tasks_enabled: enabled }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(queryKeys.project(project.id), updated);
+      toast.success(
+        updated.incident_tasks_enabled ? "Olay görevleri açıldı" : "Olay görevleri kapatıldı",
+      );
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
@@ -129,6 +141,39 @@ export function ProjectSettings({
             <p className="mt-3 text-[11px] text-slate-500">
               Oluşturulma: {new Date(project.created_at).toLocaleDateString("tr-TR")}
             </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Olay görevi"
+            description="Servis düşünce izleme otomatik görev açar."
+          />
+          <CardContent className="pt-1">
+            <label
+              className={
+                canManage
+                  ? "flex cursor-pointer items-start gap-2.5"
+                  : "flex cursor-not-allowed items-start gap-2.5 opacity-60"
+              }
+            >
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                checked={project.incident_tasks_enabled}
+                disabled={!canManage || toggleIncidents.isPending}
+                onChange={(event) => toggleIncidents.mutate(event.target.checked)}
+              />
+              <span className="text-xs leading-relaxed text-slate-600">
+                <span className="flex items-center gap-1 font-medium text-slate-800">
+                  <Siren className="h-3.5 w-3.5 text-rose-500" />
+                  Servis düşünce olay görevi aç
+                </span>
+                Art arda başarısız kontrolde servise bağlı, acil öncelikli bir görev açılır. Açık
+                olay varken yenisi açılmaz; servis düzelince kesinti süresi göreve yorum olarak
+                eklenir.
+              </span>
+            </label>
           </CardContent>
         </Card>
 
