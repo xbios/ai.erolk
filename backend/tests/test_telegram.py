@@ -111,7 +111,7 @@ def test_task_commands(client, auth, project, bot):
 
     created = _send(chat_id, f"/yeni {key.lower()} Telegram'dan görev")
     assert "oluşturuldu" in created
-    listed = client.get(f"/api/projects/{project['id']}/tasks", headers=headers).json()
+    listed = client.get(f"/api/projects/{project['id']}/tasks", headers=headers).json()["items"]
     task = next(item for item in listed if item["title"] == "Telegram'dan görev")
     task_id = task["id"]
     code = f"{key}-{task['number']}"
@@ -135,7 +135,9 @@ def test_task_commands(client, auth, project, bot):
     # Aktivite akışı web arayüzüyle aynı şekilde dolar.
     actions = {
         item["action"]
-        for item in client.get(f"/api/projects/{project['id']}/activity", headers=headers).json()
+        for item in client.get(f"/api/projects/{project['id']}/activity", headers=headers).json()[
+            "items"
+        ]
     }
     assert {"task.created", "task.status_changed"} <= actions
 

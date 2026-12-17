@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { MessageSquare, Search, SlidersHorizontal } from "lucide-react";
+import { LoadMore } from "../../components/ui/load-more";
 import { Avatar, EmptyState, Skeleton } from "../../components/ui/misc";
 import { Input, Select } from "../../components/ui/form";
 import { PriorityBadge, StatusBadge } from "../../components/badges";
@@ -13,6 +14,7 @@ import {
   TASK_PRIORITIES,
   TASK_STATUSES,
   cn,
+  flattenPages,
   formatDate,
   formatDateTime,
   formatDueDate,
@@ -47,10 +49,16 @@ export function TaskListView({
     [debouncedSearch, status, priority],
   );
 
-  const { data: tasks = [], isLoading } = useQuery({
-    queryKey: queryKeys.tasks(projectId, filters),
-    queryFn: () => api.tasks.list(projectId, filters),
+  const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery({
+    queryKey: queryKeys.tasks(projectId, { ...filters, view: "list" }),
+    queryFn: ({ pageParam }) =>
+      api.tasks.list(projectId, { ...filters, limit: 50, cursor: pageParam }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.next_cursor,
   });
+  const tasks = flattenPages(data?.pages);
+  // `total` yalnızca ilk sayfada döner (imleçsiz istek).
+  const total = data?.pages[0]?.total ?? tasks.length;
 
   return (
     <div className="space-y-3">
@@ -191,9 +199,20 @@ export function TaskListView({
             })}
           </ul>
         )}
+        <LoadMore
+          className="rounded-none border-t border-slate-100"
+          hasMore={hasNextPage}
+          loading={isFetchingNextPage}
+          onLoad={() => void fetchNextPage()}
+          remaining={total - tasks.length}
+        />
       </div>
 
-      <p className="text-[11px] text-slate-400">{tasks.length} görev listeleniyor</p>
+      <p className="text-[11px] text-slate-400">
+        {tasks.length === total
+          ? `${total.toLocaleString("tr-TR")} görev listeleniyor`
+          : `${tasks.length.toLocaleString("tr-TR")} / ${total.toLocaleString("tr-TR")} görev gösteriliyor`}
+      </p>
     </div>
   );
 }

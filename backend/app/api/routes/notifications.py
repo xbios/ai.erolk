@@ -7,26 +7,37 @@ from sqlmodel import select
 from app.api.deps import CurrentUser, DbSession
 from app.models.notification import Notification
 from app.schemas.notification import NotificationRead, UnreadCount
+from app.schemas.pagination import Page
+from app.services.pagination import paginate
 from app.services.serializers import notification_to_read
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
 
-@router.get("", response_model=list[NotificationRead])
+@router.get("", response_model=Page[NotificationRead])
 def list_notifications(
     current_user: CurrentUser,
     session: DbSession,
     unread_only: bool = Query(default=False),
+    cursor: str | None = Query(default=None, description="Önceki sayfanın `next_cursor` değeri"),
     limit: int = Query(default=20, ge=1, le=100),
-) -> list[NotificationRead]:
+) -> Page[NotificationRead]:
     statement = select(Notification).where(Notification.user_id == current_user.id)
     if unread_only:
         statement = statement.where(Notification.is_read.is_(False))
 
-    notifications = session.exec(
-        statement.order_by(Notification.created_at.desc()).limit(limit)
-    ).all()
-    return [notification_to_read(session, item) for item in notifications]
+    notifications, next_cursor = paginate(
+        session,
+        statement,
+        [Notification.created_at, Notification.id],
+        cursor=cursor,
+        limit=limit,
+        descending=True,
+    )
+    return Page(
+        items=[notification_to_read(session, item) for item in notifications],
+        next_cursor=next_cursor,
+    )
 
 
 @router.get("/unread-count", response_model=UnreadCount)

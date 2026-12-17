@@ -29,7 +29,7 @@ def test_project_crud_and_listing(client, auth, project):
 
     activity = client.get(f"/api/projects/{project['id']}/activity", headers=headers)
     assert activity.status_code == 200
-    actions = [item["action"] for item in activity.json()]
+    actions = [item["action"] for item in activity.json()["items"]]
     assert "project.created" in actions
     assert "project.updated" in actions
 

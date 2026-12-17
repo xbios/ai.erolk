@@ -11,6 +11,7 @@ import type {
   Member,
   Milestone,
   MilestoneInput,
+  Page,
   Project,
   ProjectLink,
   ProjectLinkInput,
@@ -34,6 +35,22 @@ import type {
   TimeEntryInput,
   User,
 } from "./types";
+
+export interface TaskListParams {
+  /** Birden fazla durum verilebilir; dizi tekrarlanan parametre olarak gönderilir. */
+  status?: TaskStatus | TaskStatus[];
+  priority?: TaskPriority;
+  assignee_id?: number;
+  milestone_id?: number;
+  label_id?: number;
+  /** Başlık/açıklama veya görev numarası (12, #12, DEVT-12). */
+  q?: string;
+  limit?: number;
+  cursor?: string | null;
+}
+
+/** Bitmemiş görev durumları (engel seçici, "benim işlerim" gibi listeler için). */
+export const OPEN_TASK_STATUSES: TaskStatus[] = ["backlog", "todo", "in_progress", "in_review"];
 
 const TOKEN_KEY = "aierol.token";
 const BASE_URL = "/api";
@@ -60,11 +77,16 @@ export function clearToken(): void {
   localStorage.removeItem(TOKEN_KEY);
 }
 
-function query(params?: Record<string, unknown>): string {
+function query(params?: object): string {
   if (!params) return "";
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined || value === null || value === "") continue;
+    if (Array.isArray(value)) {
+      // FastAPI liste parametreleri tekrarlanan anahtar bekler: ?status=todo&status=done
+      for (const item of value) search.append(key, String(item));
+      continue;
+    }
     search.set(key, String(value));
   }
   const serialized = search.toString();
@@ -236,17 +258,25 @@ export const api = {
   },
 
   tasks: {
-    list: (
-      projectId: number,
-      params?: {
-        status?: TaskStatus;
-        priority?: TaskPriority;
-        assignee_id?: number;
-        milestone_id?: number;
-        label_id?: number;
-        q?: string;
-      },
-    ) => request<Task[]>(`/projects/${projectId}/tasks${query(params)}`),
+    /** Tek sayfa (varsayılan 50, en fazla 200). Sonraki sayfa için `cursor: page.next_cursor`. */
+    list: (projectId: number, params?: TaskListParams) =>
+      request<Page<Task>>(`/projects/${projectId}/tasks${query(params)}`),
+    /**
+     * Filtreye uyan tüm görevler (imleçle sayfa sayfa). Yalnızca sınırlı kümeler için
+     * (ör. bir milestone'un görevleri); proje genelinde `list` + "Daha fazla yükle" kullanın.
+     */
+    listAll: async (projectId: number, params?: Omit<TaskListParams, "cursor" | "limit">) => {
+      const tasks: Task[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: Page<Task> = await request<Page<Task>>(
+          `/projects/${projectId}/tasks${query({ ...params, limit: 200, cursor })}`,
+        );
+        tasks.push(...page.items);
+        cursor = page.next_cursor;
+      } while (cursor);
+      return tasks;
+    },
     get: (id: number) => request<Task>(`/tasks/${id}`),
     create: (projectId: number, input: TaskInput) =>
       request<Task>(`/projects/${projectId}/tasks`, { method: "POST", body: body(input) }),
@@ -297,13 +327,13 @@ export const api = {
   },
 
   activity: {
-    list: (projectId: number, limit = 50) =>
-      request<Activity[]>(`/projects/${projectId}/activity${query({ limit })}`),
+    list: (projectId: number, params?: { limit?: number; cursor?: string | null }) =>
+      request<Page<Activity>>(`/projects/${projectId}/activity${query(params)}`),
   },
 
   notifications: {
-    list: (params?: { unread_only?: boolean; limit?: number }) =>
-      request<AppNotification[]>(`/notifications${query(params)}`),
+    list: (params?: { unread_only?: boolean; limit?: number; cursor?: string | null }) =>
+      request<Page<AppNotification>>(`/notifications${query(params)}`),
     unreadCount: () => request<{ count: number }>("/notifications/unread-count"),
     markRead: (id: number) =>
       request<AppNotification>(`/notifications/${id}/read`, { method: "PATCH" }),
@@ -327,8 +357,8 @@ export const api = {
       request<Service>(`/services/${id}`, { method: "PATCH", body: body(input) }),
     remove: (id: number) => request<void>(`/services/${id}`, { method: "DELETE" }),
     check: (id: number) => request<ServiceCheckResult>(`/services/${id}/check`, { method: "POST" }),
-    checks: (id: number, limit = 20) =>
-      request<ServiceCheck[]>(`/services/${id}/checks${query({ limit })}`),
+    checks: (id: number, params?: { limit?: number; cursor?: string | null }) =>
+      request<Page<ServiceCheck>>(`/services/${id}/checks${query(params)}`),
     history: (id: number, hours: number) =>
       request<ServiceHistoryPoint[]>(`/services/${id}/history${query({ hours })}`),
   },

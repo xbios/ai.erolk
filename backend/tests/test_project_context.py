@@ -68,7 +68,9 @@ def test_link_crud_validation_and_activity(client, auth, project):
     )
     assert blank_label.status_code == 422
 
-    activity = client.get(f"/api/projects/{project['id']}/activity", headers=headers).json()
+    activity = client.get(f"/api/projects/{project['id']}/activity", headers=headers).json()[
+        "items"
+    ]
     actions = [item["action"] for item in activity]
     assert "link.created" in actions
     assert "link.updated" in actions

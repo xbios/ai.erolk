@@ -1,5 +1,7 @@
 """Görev uç noktaları: liste, oluşturma, güncelleme, sıralama ve silme."""
 
+import re
+
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import delete, func, or_
 from sqlmodel import Session, select
@@ -11,12 +13,17 @@ from app.models.planning import Milestone, TaskDependency
 from app.models.project import Project, ProjectMember, Role
 from app.models.task import Label, Task, TaskLabelLink, TaskPriority, TaskStatus
 from app.models.tracking import TaskChecklistItem, TimeEntry
+from app.schemas.pagination import Page
 from app.schemas.task import TaskCreate, TaskMove, TaskRead, TaskUpdate
 from app.services.activity import log_activity
 from app.services.notifications import notify
-from app.services.serializers import task_to_read
+from app.services.pagination import count_rows, paginate
+from app.services.serializers import task_to_read, tasks_to_read
 
 router = APIRouter(tags=["tasks"])
+
+# "12", "#12" veya "DEVT-12" biçimindeki aramalar görev numarasıyla da eşleşir.
+TASK_NUMBER_PATTERN = re.compile(r"^(?:#|[A-Za-z][A-Za-z0-9]*-)?(\d{1,9})$")
 
 STATUS_LABELS: dict[TaskStatus, str] = {
     TaskStatus.BACKLOG: "Backlog",
@@ -88,24 +95,33 @@ def _reorder(session: Session, project_id: int, task_status: TaskStatus) -> None
             session.add(item)
 
 
-@router.get("/projects/{project_id}/tasks", response_model=list[TaskRead])
+@router.get("/projects/{project_id}/tasks", response_model=Page[TaskRead])
 def list_tasks(
     project_id: int,
     current_user: CurrentUser,
     session: DbSession,
-    task_status: TaskStatus | None = Query(default=None, alias="status"),
+    task_status: list[TaskStatus] | None = Query(
+        default=None,
+        alias="status",
+        description="Birden fazla verilebilir: ?status=todo&status=done",
+    ),
     priority: TaskPriority | None = Query(default=None),
     assignee_id: int | None = Query(default=None),
     milestone_id: int | None = Query(default=None),
     label_id: int | None = Query(default=None),
-    q: str | None = Query(default=None, max_length=120),
-    limit: int = Query(default=300, ge=1, le=1000),
-) -> list[TaskRead]:
+    q: str | None = Query(
+        default=None,
+        max_length=120,
+        description="Başlık/açıklama veya görev numarası (12, DEVT-12)",
+    ),
+    cursor: str | None = Query(default=None, description="Önceki sayfanın `next_cursor` değeri"),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> Page[TaskRead]:
     get_project_for_user(session, project_id, current_user)
 
     statement = select(Task).where(Task.project_id == project_id)
-    if task_status is not None:
-        statement = statement.where(Task.status == task_status)
+    if task_status:
+        statement = statement.where(Task.status.in_(task_status))
     if priority is not None:
         statement = statement.where(Task.priority == priority)
     if assignee_id is not None:
@@ -116,12 +132,20 @@ def list_tasks(
         statement = statement.where(
             Task.id.in_(select(TaskLabelLink.task_id).where(TaskLabelLink.label_id == label_id))
         )
-    if q:
-        pattern = f"%{q.strip().lower()}%"
-        statement = statement.where(or_(Task.title.ilike(pattern), Task.description.ilike(pattern)))
+    if q and q.strip():
+        needle = q.strip()
+        pattern = f"%{needle.lower()}%"
+        matches = [Task.title.ilike(pattern), Task.description.ilike(pattern)]
+        number = TASK_NUMBER_PATTERN.match(needle)
+        if number:
+            matches.append(Task.number == int(number.group(1)))
+        statement = statement.where(or_(*matches))
 
-    tasks = session.exec(statement.order_by(Task.position, Task.id).limit(limit)).all()
-    return [task_to_read(session, task) for task in tasks]
+    total = count_rows(session, statement) if cursor is None else None
+    tasks, next_cursor = paginate(
+        session, statement, [Task.position, Task.id], cursor=cursor, limit=limit
+    )
+    return Page(items=tasks_to_read(session, tasks), next_cursor=next_cursor, total=total)
 
 
 @router.post(

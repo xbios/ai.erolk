@@ -15,7 +15,7 @@ import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader } from "../../components/ui/card";
 import { Badge, Avatar, EmptyState, Skeleton } from "../../components/ui/misc";
 import { PriorityBadge, ServiceStatusBadge, StatusBadge } from "../../components/badges";
-import { api } from "../../lib/api";
+import { OPEN_TASK_STATUSES, api } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { queryKeys } from "../../lib/query";
 import type { Task, TaskPriority } from "../../lib/types";
@@ -168,7 +168,14 @@ export function OverviewTab({
 
   const { data: assigned = [] } = useQuery({
     queryKey: queryKeys.tasks(projectId, { assignee_id: user?.id, view: "overview-mine" }),
-    queryFn: () => api.tasks.list(projectId, { assignee_id: user?.id as number }),
+    // Açık işler, en fazla 200; öncelik/teslim sıralaması aşağıda istemcide yapılır.
+    queryFn: () =>
+      api.tasks.list(projectId, {
+        assignee_id: user?.id as number,
+        status: OPEN_TASK_STATUSES,
+        limit: 200,
+      }),
+    select: (page) => page.items,
     enabled: typeof user?.id === "number",
   });
 

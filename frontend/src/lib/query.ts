@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import type { TaskStatus } from "./types";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -18,6 +19,9 @@ export const queryKeys = {
   project: (id: number) => ["project", id] as const,
   tasks: (projectId: number, filters?: Record<string, unknown>) =>
     ["tasks", projectId, filters ?? {}] as const,
+  /** Panonun bir durum kolonu (sayfalı). `["tasks", projectId]` önekiyle birlikte geçersizleşir. */
+  taskColumn: (projectId: number, status: TaskStatus) =>
+    ["tasks", projectId, { status, view: "board" }] as const,
   task: (id: number) => ["task", id] as const,
   timeEntries: (taskId: number) => ["time", taskId] as const,
   comments: (taskId: number) => ["comments", taskId] as const,

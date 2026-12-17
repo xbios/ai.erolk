@@ -7,6 +7,16 @@
  */
 
 export type Role = "owner" | "admin" | "member" | "viewer";
+
+/**
+ * İmleçli sayfa. `next_cursor` doluysa aynı istek `cursor` ile tekrarlanarak sonraki sayfa
+ * alınır. `total` yalnızca görev listesinde ve ilk sayfada döner.
+ */
+export interface Page<T> {
+  items: T[];
+  next_cursor: string | null;
+  total: number | null;
+}
 export type ProjectStatus = "active" | "archived";
 export type TaskStatus = "backlog" | "todo" | "in_progress" | "in_review" | "done";
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
