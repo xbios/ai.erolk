@@ -5,13 +5,14 @@ from datetime import timedelta
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import Integer, case, cast, func
+from sqlalchemy import Integer, case, cast, func, update
 from sqlmodel import select
 
 from app.api.deps import CurrentUser, DbSession, get_project_for_user
 from app.core.security import utcnow
 from app.models.project import Project, ProjectMember, Role
 from app.models.service import MonitoredService, ServiceCheck
+from app.models.task import Task
 from app.schemas.pagination import Page
 from app.schemas.service import (
     ServiceCheckRead,
@@ -151,6 +152,10 @@ def delete_service(service_id: int, current_user: CurrentUser, session: DbSessio
     checks = session.exec(select(ServiceCheck).where(ServiceCheck.service_id == service_id)).all()
     for check in checks:
         session.delete(check)
+    # Olay görevleri kalır (geçmiş kaydı); yalnızca servise bağları kalkar.
+    session.execute(
+        update(Task).where(Task.incident_service_id == service_id).values(incident_service_id=None)  # type: ignore[arg-type]
+    )
     session.delete(service)
     session.commit()
 

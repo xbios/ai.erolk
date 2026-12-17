@@ -34,6 +34,9 @@ React + TypeScript arayüz, FastAPI + SQLModel API, tek komutla ayağa kalkan bi
   webhook/public URL gerekmez).
 - **Servis izleme** — düzenlenebilir/duraklatılabilir HTTP kontrolleri, 24s uptime, 24s/7g/30g
   gecikme grafiği, art arda başarısız kontrol ve iyileşme bildirimleri.
+- **Olay görevi** — servis art arda başarısız olunca servise bağlı, acil öncelikli bir görev
+  otomatik açılır; açık olay varken yenisi açılmaz, servis düzelince kesinti süresi göreve yorum
+  olarak eklenir. Proje ayarlarından kapatılabilir (varsayılan açık).
 - **Panel** — açık görevler, tamamlanma oranı, geciken işler, haftalık akış grafiği, durum dağılımı.
 - **Kimlik doğrulama** — JWT (Bearer) + Argon2 parola hash'leme, korumalı rotalar.
 - **Demo veri** — ilk açılışta örnek projeler, görevler, yorumlar ve servisler.

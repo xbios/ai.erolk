@@ -4,7 +4,7 @@ import { MessageSquare, Search, SlidersHorizontal } from "lucide-react";
 import { LoadMore } from "../../components/ui/load-more";
 import { Avatar, EmptyState, Skeleton } from "../../components/ui/misc";
 import { Input, Select } from "../../components/ui/form";
-import { PriorityBadge, StatusBadge } from "../../components/badges";
+import { IncidentBadge, PriorityBadge, StatusBadge } from "../../components/badges";
 import { api } from "../../lib/api";
 import { queryKeys } from "../../lib/query";
 import type { Task, TaskPriority, TaskStatus } from "../../lib/types";
@@ -141,7 +141,16 @@ export function TaskListView({
                       {taskCode(projectKey, task.number)}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-medium text-slate-800">{task.title}</p>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <p className="truncate text-[13px] font-medium text-slate-800">
+                          {task.title}
+                        </p>
+                        {task.incident_service ? (
+                          <span className="hidden shrink-0 sm:inline-flex">
+                            <IncidentBadge service={task.incident_service} />
+                          </span>
+                        ) : null}
+                      </div>
                       <div className="mt-0.5 flex items-center gap-1.5 md:hidden">
                         <StatusBadge status={task.status} />
                         <PriorityBadge priority={task.priority} />

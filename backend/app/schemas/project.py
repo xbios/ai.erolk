@@ -27,6 +27,7 @@ class ProjectUpdate(SQLModel):
     name: str | None = Field(default=None, min_length=2, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
     status: ProjectStatus | None = None
+    incident_tasks_enabled: bool | None = None
 
 
 class ProjectRead(SQLModel):
@@ -41,6 +42,7 @@ class ProjectRead(SQLModel):
     member_count: int = 0
     task_count: int = 0
     done_count: int = 0
+    incident_tasks_enabled: bool = True
     created_at: datetime
     updated_at: datetime
 

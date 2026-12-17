@@ -42,6 +42,8 @@ class Project(SQLModel, table=True):
     last_decision_number: int = Field(default=0)
     # Son verilen görev numarası; silinen görevlerin numarası tekrar kullanılmaz.
     last_task_number: int = Field(default=0)
+    # Servis düşünce otomatik olay görevi açılır (bkz. services/incidents.py).
+    incident_tasks_enabled: bool = Field(default=True)
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 

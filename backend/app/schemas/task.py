@@ -8,6 +8,7 @@ from sqlmodel import SQLModel
 from app.models.task import TaskPriority, TaskStatus
 from app.schemas.planning import MilestoneBrief, TaskBrief
 from app.schemas.project import LabelRead
+from app.schemas.service import ServiceBrief
 from app.schemas.tracking import ChecklistItemRead
 from app.schemas.user import UserBrief
 
@@ -66,6 +67,8 @@ class TaskRead(SQLModel):
     checklist: list[ChecklistItemRead] = Field(default_factory=list)
     logged_hours: float = 0.0
     comment_count: int = 0
+    # Olay görevi ise düşen servis (servis silindiyse null).
+    incident_service: ServiceBrief | None = None
     completed_at: datetime | None = None
     created_at: datetime
     updated_at: datetime

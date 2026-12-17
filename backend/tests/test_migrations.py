@@ -105,9 +105,20 @@ def test_upgrade_is_idempotent(engine):
         assert current_revision(connection) == head_revision()
 
 
+def _create_pre_alembic_schema(engine: Engine) -> None:
+    """Alembic öncesi `create_all` ile kurulmuş veritabanı: başlangıç (0001) şeması, sürüm kaydı yok.
+
+    Bugünkü modellerle `create_all` sonraki revizyonların kolonlarını da içerirdi; Alembic öncesi
+    bir veritabanında bunlar olamaz.
+    """
+    with engine.begin() as connection:
+        command.upgrade(alembic_config(connection), "0001")
+        connection.execute(text("DROP TABLE alembic_version"))
+
+
 def test_create_all_database_is_adopted_without_data_loss(engine):
     """Alembic öncesi `create_all` ile kurulmuş veritabanı veri kaybetmeden sürüme bağlanır."""
-    SQLModel.metadata.create_all(engine)
+    _create_pre_alembic_schema(engine)
     with Session(engine) as session:
         session.add(User(email="eski@test.dev", full_name="Eski Kullanıcı", hashed_password="x"))
         session.commit()
@@ -168,7 +179,7 @@ _LEGACY_NOTIFICATION_DDL = (
 def test_legacy_schema_leftovers_are_normalized(sqlite_engine):
     """Eski DDL kalıntıları (index olarak uq_task_number, VARCHAR(8) tip) modele uydurulur."""
     engine = sqlite_engine
-    SQLModel.metadata.create_all(engine)
+    _create_pre_alembic_schema(engine)
     with engine.begin() as connection:
         connection.execute(text("DROP TABLE notification"))
         connection.execute(text("DROP TABLE task"))
@@ -176,8 +187,10 @@ def test_legacy_schema_leftovers_are_normalized(sqlite_engine):
         connection.execute(text(_LEGACY_NOTIFICATION_DDL))
         connection.execute(text("CREATE UNIQUE INDEX uq_task_number ON task (project_id, number)"))
         for table in ("task", "notification"):
+            columns = {column["name"] for column in inspect(connection).get_columns(table)}
             for index in SQLModel.metadata.tables[table].indexes:
-                index.create(connection)
+                if {column.name for column in index.columns} <= columns:
+                    index.create(connection)
         connection.execute(
             text(
                 "INSERT INTO task (id, project_id, title, description, status, priority, "

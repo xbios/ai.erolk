@@ -6,6 +6,7 @@ from pydantic import Field
 from sqlmodel import SQLModel
 
 from app.models.service import ServiceStatus
+from app.schemas.planning import TaskBrief
 
 
 class ServiceCreate(SQLModel):
@@ -24,6 +25,11 @@ class ServiceUpdate(SQLModel):
     expected_status: int | None = Field(default=None, ge=100, le=599)
     interval_seconds: int | None = Field(default=None, ge=30, le=86400)
     is_active: bool | None = None
+
+
+class ServiceBrief(SQLModel):
+    id: int
+    name: str
 
 
 class ServiceCheckRead(SQLModel):
@@ -58,6 +64,9 @@ class ServiceRead(SQLModel):
     last_latency_ms: int | None = None
     last_error: str | None = None
     uptime_24h: float | None = None
+    # Süren kesintinin başlangıcı ve (varsa) açık olay görevi.
+    down_since: datetime | None = None
+    open_incident: TaskBrief | None = None
     created_at: datetime
 
 
