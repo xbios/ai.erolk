@@ -153,10 +153,10 @@ User ──< ProjectMember >── Project ──< Task ──< Comment
 | `user` | email (unique), full_name, hashed_password, is_active |
 | `project` | key (unique, 2-10 karakter), name, description, status, owner_id, last_decision_number, last_task_number, incident_tasks_enabled (varsayılan açık) |
 | `projectmember` | project_id + user_id (unique), role: owner/admin/member/viewer |
-| `task` | number (proje içi, `(project_id, number)` unique), title, description, status, priority, assignee_id, milestone_id, created_by_id, due_date, estimate_hours, position, completed_at, incident_service_id (olay görevinin servisi; servis silinince NULL) |
+| `task` | number (proje içi, `(project_id, number)` unique), title, description, status, priority, assignee_id, milestone_id, created_by_id, due_date, estimate_hours, position, completed_at, incident_service_id (olay görevinin servisi; servis silinince NULL), suspected_release_id (şüpheli sürüm; sürüm silinince NULL) |
 | `label` / `tasklabel` | proje bazlı etiket, görev-etiket bağlantısı |
 | `milestone` | title, description, due_date, completed_at |
-| `release` | version, environment, status, commit_ref, notes, deployed_at, created_by_id |
+| `release` | version, environment, status, commit_ref, notes, deployed_at, rollback_candidate, created_by_id |
 | `decision` | project_id + number (unique), title, status, context, decision, consequences (Markdown), superseded_by_id, author_id, decided_at |
 | `taskdependency` | task_id + blocked_by_task_id (unique) |
 | `taskchecklistitem` | task_id, title, is_done, position |
@@ -259,7 +259,8 @@ burndown · sürüm kaydı · görev bağımlılığı · checklist ve süre tak
 mimari karar kayıtları (ADR) · CI (GitHub Actions) · Alembic migration'ları ·
 imleçli sayfalama (pano kolon başına 50 görev) · görev listesinde N+1 sorgu giderildi ·
 olay görevi (servis düşünce otomatik `urgent` görev, kesinti süresi yorumu) ·
-postmortem taslağı (olay görevine bağlı not).
+postmortem taslağı (olay görevine bağlı not) · sürüm–izleme ilişkisi (grafikte deploy
+işaretleri, şüpheli sürüm, geri alma adayı).
 Kalan: dosya eki · sprint kapasitesi/velocity · rol bazlı ince yetkiler.
 
 **Faz 3 — Ölçek ve operasyon.**
@@ -286,6 +287,8 @@ denetim dışa aktarma · çok kiracılı yapı · gözlemlenebilirlik (OpenTele
 | Otomatik görev ve yorumlar proje sahibi adına | Sistem kullanıcısı yok; yorumlar `İzleme:` önekiyle ayırt edilir | Sistem/bot aktörü |
 | Olay görevi servis düzelince kapanmaz | Kök neden ve postmortem ekibin işi; yalnızca kesinti süresi yorum olarak eklenir | — |
 | Postmortem önerilir, zorunlu değil | Küçük kesintilerde görev kapatmayı engellemez; kapanmış ama postmortem'siz olaylarda görev detayında hatırlatma, panoda kapanışta öneri | Hedef: 30 dk'dan uzun kesintilerin %80'i |
+| Şüpheli sürüm yalnızca production, 30 dk pencere | Servislerin ortam bilgisi yok; staging/development deploy'ları production kesintisine yanlışlıkla bağlanmasın diye eşleşmez (grafikte soluk görünür). Pencere sabit | Servis ortamı veya proje ayarlı pencere |
+| Geri alma adaylığı olay ayarından bağımsız | Olay görevi kapalı projede de bildirime sürüm yazılır ve sürüm işaretlenir; `rolled_back` veya elle kaldırınca temizlenir | — |
 | Postmortem zaman çizelgesi kontrol kayıtlarından | Kesinti dönemleri `servicecheck`'ten hesaplanır (yorum metnine bağlı değil); servis silinmişse yalnızca görev olayları yazılır | ADR bağı Faz C'deki karar–görev bağıyla |
 | Telegram long-polling (uygulama içinde) | Public URL/webhook gerekmez; tek instance, bildirimler ≤5 sn gecikmeli | Ölçekte webhook + kuyruk |
 | Telegram teslimi imleçle | `notification` tablosuna dokunmaz, yeniden başlatmada kayıp yok | — |

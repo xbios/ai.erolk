@@ -61,6 +61,13 @@ class MilestoneRead(SQLModel):
     updated_at: datetime
 
 
+class TaskBrief(SQLModel):
+    id: int
+    number: int
+    title: str
+    status: TaskStatus
+
+
 class ReleaseCreate(SQLModel):
     version: str = Field(min_length=1, max_length=40)
     environment: ReleaseEnvironment = ReleaseEnvironment.PRODUCTION
@@ -93,6 +100,8 @@ class ReleaseUpdate(SQLModel):
     commit_ref: str | None = Field(default=None, max_length=100)
     notes: str | None = Field(default=None, max_length=4000)
     deployed_at: datetime | None = None
+    # Geri alma adaylığını elle kaldırmak (veya koymak) için.
+    rollback_candidate: bool | None = None
 
     @field_validator("commit_ref")
     @classmethod
@@ -112,15 +121,18 @@ class ReleaseRead(SQLModel):
     commit_ref: str | None = None
     notes: str
     deployed_at: datetime | None = None
+    rollback_candidate: bool = False
+    # Bu sürümü şüpheli gösteren olay görevleri (yeniden eskiye).
+    incidents: list[TaskBrief] = Field(default_factory=list)
     created_by: UserBrief | None = None
     created_at: datetime
 
 
-class TaskBrief(SQLModel):
+class ReleaseBrief(SQLModel):
     id: int
-    number: int
-    title: str
-    status: TaskStatus
+    version: str
+    environment: ReleaseEnvironment
+    deployed_at: datetime | None = None
 
 
 class TaskDependencyCreate(SQLModel):

@@ -2,7 +2,16 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { format } from "date-fns";
-import { CalendarDays, GitCommitHorizontal, Pencil, Plus, Rocket, Trash2 } from "lucide-react";
+import {
+  CalendarDays,
+  GitCommitHorizontal,
+  Pencil,
+  Plus,
+  Rocket,
+  Siren,
+  Trash2,
+  Undo2,
+} from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Dialog } from "../../components/ui/dialog";
@@ -18,6 +27,7 @@ import {
   errorMessage,
   formatDateTime,
   parseApiDate,
+  taskCode,
 } from "../../lib/utils";
 
 const ENVIRONMENTS: ReleaseEnvironment[] = ["development", "staging", "production", "other"];
@@ -30,10 +40,14 @@ function toLocalInput(value: string | null): string {
 
 export function ReleasesTab({
   projectId,
+  projectKey,
   canWrite,
+  onOpenTask,
 }: {
   projectId: number;
+  projectKey: string;
   canWrite: boolean;
+  onOpenTask?: (taskId: number) => void;
 }) {
   const queryClient = useQueryClient();
   const [editor, setEditor] = useState<{ open: boolean; release: Release | null }>({
@@ -88,6 +102,16 @@ export function ReleasesTab({
       toast.success(editor.release ? "Sürüm güncellendi" : "Sürüm kaydedildi");
       setEditor({ open: false, release: null });
       invalidate();
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  const clearCandidate = useMutation({
+    mutationFn: (release: Release) =>
+      api.releases.update(projectId, release.id, { rollback_candidate: false }),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Geri alma adaylığı kaldırıldı");
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
@@ -168,7 +192,33 @@ export function ReleasesTab({
                     </span>
                     <Badge className={env.badge}>{env.label}</Badge>
                     <Badge className={statusMeta.badge}>{statusMeta.label}</Badge>
+                    {release.rollback_candidate ? (
+                      <Badge className="bg-rose-50 text-rose-700 ring-rose-200">
+                        <Undo2 className="h-3 w-3" />
+                        Geri alma adayı
+                      </Badge>
+                    ) : null}
                   </div>
+
+                  {release.incidents.length > 0 ? (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="text-slate-500">
+                        Deploy'dan kısa süre sonra düşen servisler:
+                      </span>
+                      {release.incidents.map((incident) => (
+                        <button
+                          key={incident.id}
+                          type="button"
+                          onClick={() => onOpenTask?.(incident.id)}
+                          title={incident.title}
+                          className="inline-flex items-center gap-1 rounded bg-rose-50 px-1.5 py-0.5 font-mono font-medium text-rose-700 ring-1 ring-inset ring-rose-200 hover:bg-rose-100"
+                        >
+                          <Siren className="h-3 w-3" />
+                          {taskCode(projectKey, incident.number)}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
 
                   <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">
                     {release.notes || "Not eklenmedi."}
@@ -195,6 +245,17 @@ export function ReleasesTab({
 
                 {canWrite ? (
                   <div className="flex shrink-0 items-center gap-1">
+                    {release.rollback_candidate ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        loading={clearCandidate.isPending}
+                        onClick={() => clearCandidate.mutate(release)}
+                        title="Sürüm sorumlu değilse adaylığı kaldırın; geri alınca kendiliğinden kalkar"
+                      >
+                        Adaylıktan çıkar
+                      </Button>
+                    ) : null}
                     <Button
                       size="icon-sm"
                       variant="ghost"

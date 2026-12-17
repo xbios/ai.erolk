@@ -17,6 +17,7 @@ import {
   Siren,
   Timer,
   Trash2,
+  Undo2,
   User,
 } from "lucide-react";
 import { Drawer } from "./ui/dialog";
@@ -531,12 +532,36 @@ export function TaskDrawer({
             </form>
           </section>
 
-          {task.incident_service || task.postmortem_note_id !== null ? (
+          {task.incident_service ||
+          task.postmortem_note_id !== null ||
+          task.suspected_release !== null ? (
             <section>
               <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
                 <Siren className="h-3.5 w-3.5" />
-                Postmortem
+                Olay
               </h3>
+              {task.suspected_release ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    navigate(`/projects/${projectId}?tab=releases`);
+                  }}
+                  className="mb-2 flex w-full items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-left text-xs text-rose-700 ring-1 ring-inset ring-rose-200 transition-colors hover:bg-rose-100"
+                  title="Sürümler sekmesinde aç"
+                >
+                  <Undo2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    Şüpheli sürüm:{" "}
+                    <span className="font-mono font-semibold">
+                      {task.suspected_release.version}
+                    </span>
+                    {task.suspected_release.deployed_at
+                      ? ` · ${formatDateTime(task.suspected_release.deployed_at)} production deploy'u`
+                      : ""}
+                  </span>
+                </button>
+              ) : null}
               {task.postmortem_note_id !== null ? (
                 <Button
                   size="sm"

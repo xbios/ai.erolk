@@ -22,7 +22,13 @@ from app.models.notification import Notification, NotificationType
 from app.models.project import Project
 from app.models.service import MonitoredService, ServiceCheck, ServiceStatus
 from app.models.user import User
-from app.services.incidents import handle_service_down, handle_service_recovered
+from app.services.incidents import (
+    handle_service_down,
+    handle_service_recovered,
+    mark_rollback_candidate,
+    release_hint,
+    suspect_release,
+)
 from app.services.notifications import project_members
 
 logger = logging.getLogger("aierol.monitoring")
@@ -194,12 +200,18 @@ def _raise_alert(
         return
 
     if recovered_at is None:
-        incident = handle_service_down(session, service, project, actor)
+        down_at = service.down_since or utcnow()
+        release = suspect_release(session, project.id or 0, down_at)
+        if release is not None:
+            mark_rollback_candidate(session, release, service, project, actor)
+        incident = handle_service_down(session, service, project, actor, release)
         notification_type = NotificationType.SERVICE_DOWN
         message = (
             f'"{service.name}" servisi art arda {service.consecutive_failures} kontrolde '
             "başarısız oldu."
         )
+        if release is not None:
+            message += f" Şüpheli sürüm: {release_hint(release, down_at)}."
     else:
         incident = handle_service_recovered(session, service, actor, recovered_at)
         notification_type = NotificationType.SERVICE_RECOVERED

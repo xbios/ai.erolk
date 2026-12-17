@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from sqlmodel import Session, select
 
 from app.core.security import utcnow
+from app.models.planning import Release
 from app.models.project import Project
 from app.models.service import MonitoredService, ServiceCheck
 from app.models.task import Task, TaskStatus
@@ -94,6 +95,11 @@ def build_postmortem(session: Session, task: Task, project: Project) -> tuple[st
         if outage.ended_at is not None:
             duration = format_duration(outage.ended_at - outage.started_at)
             events.append((outage.ended_at, f"Servis yeniden yanıt verdi (kesinti {duration})"))
+    release = session.get(Release, task.suspected_release_id) if task.suspected_release_id else None
+    if release is not None and release.deployed_at is not None:
+        events.append(
+            (_aware(release.deployed_at), f"{release.version} production'a deploy edildi")
+        )
     if closed_at is not None:
         events.append((_aware(closed_at), "Olay görevi kapatıldı"))
     events.sort(key=lambda event: event[0])
@@ -133,6 +139,14 @@ def build_postmortem(session: Session, task: Task, project: Project) -> tuple[st
         *impact,
         "",
         "## Kök neden",
+        *(
+            [
+                f"- Şüpheli sürüm: **{release.version}** (kesintiden kısa süre önce production'a "
+                "deploy edildi; geri alma adayı olarak işaretlendi)",
+            ]
+            if release is not None
+            else []
+        ),
         "*Neden oldu? Tetikleyen değişiklik, sürüm veya dış etken.*",
         "",
         "## Aksiyonlar",

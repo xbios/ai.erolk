@@ -258,6 +258,11 @@ def update_release(
     project = get_project_for_user(session, project_id, current_user, Role.MEMBER)
     release = _release_or_404(session, project_id, release_id)
     data = payload.model_dump(exclude_unset=True)
+    if data.get("rollback_candidate") is None:
+        data.pop("rollback_candidate", None)
+    # Geri alınan sürüm artık aday değildir.
+    if data.get("status") == ReleaseStatus.ROLLED_BACK:
+        data["rollback_candidate"] = False
 
     if (
         data.get("status") == ReleaseStatus.DEPLOYED
@@ -298,6 +303,12 @@ def delete_release(
     version = release.version
     project.updated_at = utcnow()
     session.add(project)
+    # Olay görevleri kalır; yalnızca şüpheli sürüm bağı kalkar.
+    session.execute(
+        update(Task)
+        .where(Task.suspected_release_id == release_id)  # type: ignore[arg-type]
+        .values(suspected_release_id=None)
+    )
     session.delete(release)
     log_activity(
         session,
