@@ -340,7 +340,12 @@ export function ProjectPage() {
       ) : null}
 
       {tab === "releases" ? (
-        <ReleasesTab projectId={project.id} canWrite={canWrite} />
+        <ReleasesTab
+          projectId={project.id}
+          projectKey={project.key}
+          canWrite={canWrite}
+          onOpenTask={setSelectedTaskId}
+        />
       ) : null}
 
       {tab === "monitoring" ? (

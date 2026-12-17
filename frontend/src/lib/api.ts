@@ -240,7 +240,11 @@ export const api = {
         method: "POST",
         body: body(input),
       }),
-    update: (projectId: number, releaseId: number, input: Partial<ReleaseInput>) =>
+    update: (
+      projectId: number,
+      releaseId: number,
+      input: Partial<ReleaseInput> & { rollback_candidate?: boolean },
+    ) =>
       request<Release>(`/projects/${projectId}/releases/${releaseId}`, {
         method: "PATCH",
         body: body(input),

@@ -21,7 +21,13 @@ from app.models.user import User
 from app.schemas.comment import ActivityRead, CommentRead
 from app.schemas.decision import DecisionBrief, DecisionRead
 from app.schemas.notification import NotificationRead
-from app.schemas.planning import MilestoneBrief, MilestoneRead, ReleaseRead, TaskBrief
+from app.schemas.planning import (
+    MilestoneBrief,
+    MilestoneRead,
+    ReleaseBrief,
+    ReleaseRead,
+    TaskBrief,
+)
 from app.schemas.project import LabelRead, ProjectRead
 from app.schemas.project_context import ProjectNoteRead
 from app.schemas.service import ServiceBrief, ServiceRead
@@ -156,6 +162,21 @@ def tasks_to_read(session: Session, tasks: Sequence[Task]) -> list[TaskRead]:
         ).all()
     )
 
+    release_ids = {task.suspected_release_id for task in tasks if task.suspected_release_id}
+    suspected_releases = (
+        {
+            release.id: ReleaseBrief(
+                id=release.id or 0,
+                version=release.version,
+                environment=release.environment,
+                deployed_at=release.deployed_at,
+            )
+            for release in session.exec(select(Release).where(Release.id.in_(release_ids)))
+        }
+        if release_ids
+        else {}
+    )
+
     service_ids = {task.incident_service_id for task in tasks if task.incident_service_id}
     incident_services = (
         {
@@ -185,6 +206,9 @@ def tasks_to_read(session: Session, tasks: Sequence[Task]) -> list[TaskRead]:
             if task.incident_service_id
             else None,
             postmortem_note_id=postmortems.get(task.id),
+            suspected_release=suspected_releases.get(task.suspected_release_id)
+            if task.suspected_release_id
+            else None,
         )
         for task in tasks
     ]
@@ -203,6 +227,7 @@ def _task_read(
     comment_count: int,
     incident_service: ServiceBrief | None = None,
     postmortem_note_id: int | None = None,
+    suspected_release: ReleaseBrief | None = None,
 ) -> TaskRead:
     return TaskRead(
         id=task.id or 0,
@@ -243,6 +268,7 @@ def _task_read(
         comment_count=int(comment_count),
         incident_service=incident_service,
         postmortem_note_id=postmortem_note_id,
+        suspected_release=suspected_release,
         completed_at=task.completed_at,
         created_at=task.created_at,
         updated_at=task.updated_at,
@@ -374,6 +400,13 @@ def release_to_read(session: Session, release: Release) -> ReleaseRead:
         commit_ref=release.commit_ref,
         notes=release.notes,
         deployed_at=release.deployed_at,
+        rollback_candidate=release.rollback_candidate,
+        incidents=[
+            TaskBrief(id=task.id or 0, number=task.number, title=task.title, status=task.status)
+            for task in session.exec(
+                select(Task).where(Task.suspected_release_id == release.id).order_by(Task.id.desc())  # type: ignore[union-attr]
+            )
+        ],
         created_by=user_brief(session.get(User, release.created_by_id)),
         created_at=release.created_at,
     )

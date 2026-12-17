@@ -47,6 +47,9 @@ class Release(SQLModel, table=True):
     commit_ref: str | None = Field(default=None, max_length=100)
     notes: str = Field(default="", max_length=4000)
     deployed_at: datetime | None = Field(default=None)
+    # Production deploy'undan kısa süre sonra bir servis düştü (bkz. services/incidents.py).
+    # Sürüm geri alınınca (rolled_back) veya elle kaldırılınca temizlenir.
+    rollback_candidate: bool = Field(default=False)
     created_by_id: int = Field(foreign_key="user.id")
     created_at: datetime = Field(default_factory=utcnow)
 

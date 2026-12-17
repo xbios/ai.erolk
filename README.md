@@ -24,6 +24,9 @@ React + TypeScript arayüz, FastAPI + SQLModel API, tek komutla ayağa kalkan bi
   sonuçlar bölümleriyle; önerildi → kabul/red → kullanımdan kalktı / yerine yenisi geçti akışı,
   "yerine yeni karar" ile karar zinciri; kabul edilen kararlar ekibe bildirilir.
 - **Sürüm kaydı** — ortam (development/staging/production), durum, commit ve notlarla deploy geçmişi.
+  Deploy'lar servis grafiğinde dikey çizgi olarak görünür; bir production deploy'undan sonraki 30 dakika
+  içinde servis düşerse bildirime ve olay görevine o sürüm yazılır, sürüm "geri alma adayı" olur
+  (geri alınınca veya elle kaldırılınca temizlenir).
 - **Bağımlılıklar** — görevler arası "engel" zinciri, panoda kilit göstergesi ve döngü koruması.
 - **Checklist ve süre takibi** — görev içi alt adımlar, tahmini/gerçekleşen saat ve zaman kayıtları.
 - **Komut paleti** — `Ctrl/⌘ K` ile proje, görev ve sayfa araması; görevden doğrudan detaya gitme.

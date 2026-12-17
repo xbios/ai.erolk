@@ -74,6 +74,10 @@ class Task(SQLModel, table=True):
     incident_service_id: int | None = Field(
         default=None, foreign_key="monitoredservice.id", index=True, ondelete="SET NULL"
     )
+    # Olaydan hemen önce deploy edilmiş production sürümü (şüpheli); sürüm silinince bağ kalkar.
+    suspected_release_id: int | None = Field(
+        default=None, foreign_key="release.id", index=True, ondelete="SET NULL"
+    )
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 

@@ -6,7 +6,7 @@ from pydantic import Field, field_validator
 from sqlmodel import SQLModel
 
 from app.models.task import TaskPriority, TaskStatus
-from app.schemas.planning import MilestoneBrief, TaskBrief
+from app.schemas.planning import MilestoneBrief, ReleaseBrief, TaskBrief
 from app.schemas.project import LabelRead
 from app.schemas.service import ServiceBrief
 from app.schemas.tracking import ChecklistItemRead
@@ -71,6 +71,8 @@ class TaskRead(SQLModel):
     incident_service: ServiceBrief | None = None
     # Görevin postmortem notu (varsa).
     postmortem_note_id: int | None = None
+    # Olay görevi ise kesintiden hemen önce deploy edilen production sürümü.
+    suspected_release: ReleaseBrief | None = None
     completed_at: datetime | None = None
     created_at: datetime
     updated_at: datetime

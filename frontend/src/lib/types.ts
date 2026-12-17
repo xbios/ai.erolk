@@ -162,8 +162,19 @@ export interface Release {
   commit_ref: string | null;
   notes: string;
   deployed_at: string | null;
+  /** Production deploy'undan kısa süre sonra bir servis düştü. */
+  rollback_candidate: boolean;
+  /** Bu sürümü şüpheli gösteren olay görevleri. */
+  incidents: TaskBrief[];
   created_by: UserBrief | null;
   created_at: string;
+}
+
+export interface ReleaseBrief {
+  id: number;
+  version: string;
+  environment: ReleaseEnvironment;
+  deployed_at: string | null;
 }
 
 export interface ReleaseInput {
@@ -272,6 +283,8 @@ export interface Task {
   incident_service: ServiceBrief | null;
   /** Görevin postmortem notu (varsa). */
   postmortem_note_id: number | null;
+  /** Olaydan hemen önce deploy edilen production sürümü (şüpheli). */
+  suspected_release: ReleaseBrief | null;
   completed_at: string | null;
   created_at: string;
   updated_at: string;

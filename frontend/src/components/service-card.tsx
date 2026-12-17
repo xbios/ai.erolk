@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -15,6 +15,7 @@ import {
   CartesianGrid,
   Line,
   LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -26,8 +27,17 @@ import { Link } from "react-router-dom";
 import { ServiceStatusBadge } from "./badges";
 import { ServiceDialog } from "./service-dialog";
 import { api } from "../lib/api";
+import { queryKeys } from "../lib/query";
 import type { Service } from "../lib/types";
-import { cn, errorMessage, formatDate, formatRelative, SERVICE_META, taskCode } from "../lib/utils";
+import {
+  cn,
+  errorMessage,
+  formatDate,
+  formatRelative,
+  parseApiDate,
+  SERVICE_META,
+  taskCode,
+} from "../lib/utils";
 
 export function ServiceCard({
   service,
@@ -99,6 +109,29 @@ export function ServiceCard({
     queryFn: () => api.services.history(service.id, historyHours),
     enabled: showHistory,
   });
+
+  // Deploy işaretleri: projenin sürüm kayıtları (yalnızca grafik açıkken).
+  const { data: releases = [] } = useQuery({
+    queryKey: queryKeys.releases(service.project_id),
+    queryFn: () => api.releases.list(service.project_id),
+    enabled: showHistory,
+  });
+
+  const chart = useMemo(() => {
+    const end = Date.now();
+    const start = end - historyHours * 3_600_000;
+    const points = history.flatMap((point) => {
+      const time = parseApiDate(point.bucket_start)?.getTime();
+      return time === undefined ? [] : [{ ...point, t: time }];
+    });
+    const deploys = releases.flatMap((release) => {
+      const time = parseApiDate(release.deployed_at)?.getTime();
+      if (time === undefined || time < start || time > end) return [];
+      if (release.status === "planned") return [];
+      return [{ release, t: time }];
+    });
+    return { start, end, points, deploys };
+  }, [history, releases, historyHours]);
 
   const meta = SERVICE_META[service.last_status];
 
@@ -282,15 +315,22 @@ export function ServiceCard({
           ) : (
             <div className="h-44 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={history} margin={{ top: 8, right: 4, bottom: 0, left: -20 }}>
+                <LineChart
+                  data={chart.points}
+                  margin={{ top: 14, right: 4, bottom: 0, left: -20 }}
+                >
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eef2f7" />
                   <XAxis
-                    dataKey="bucket_start"
+                    dataKey="t"
+                    type="number"
+                    scale="time"
+                    domain={[chart.start, chart.end]}
+                    allowDataOverflow
                     tickLine={false}
                     axisLine={false}
                     tick={{ fontSize: 9, fill: "#94a3b8" }}
-                    tickFormatter={(value: string) =>
-                      formatDate(value, historyHours === 24 ? "HH:mm" : "d MMM")
+                    tickFormatter={(value: number) =>
+                      formatDate(new Date(value).toISOString(), historyHours === 24 ? "HH:mm" : "d MMM")
                     }
                   />
                   <YAxis
@@ -313,7 +353,7 @@ export function ServiceCard({
                   />
                   <Tooltip
                     labelFormatter={(value) =>
-                      formatDate(String(value), "d MMM yyyy · HH:mm")
+                      formatDate(new Date(Number(value)).toISOString(), "d MMM yyyy · HH:mm")
                     }
                     formatter={(value, name) => [
                       name === "Uptime" ? `${value}%` : `${value} ms`,
@@ -325,6 +365,31 @@ export function ServiceCard({
                       fontSize: 11,
                     }}
                   />
+                  {chart.deploys.map(({ release, t }) => {
+                    const production = release.environment === "production";
+                    const color = release.rollback_candidate
+                      ? "#e11d48"
+                      : production
+                        ? "#6366f1"
+                        : "#94a3b8";
+                    return (
+                      <ReferenceLine
+                        key={release.id}
+                        yAxisId="uptime"
+                        x={t}
+                        stroke={color}
+                        strokeOpacity={production ? 0.9 : 0.45}
+                        strokeDasharray={production ? undefined : "3 3"}
+                        label={{
+                          value: release.version,
+                          position: "insideTopLeft",
+                          fontSize: 9,
+                          fill: color,
+                          opacity: production ? 1 : 0.6,
+                        }}
+                      />
+                    );
+                  })}
                   <Line
                     yAxisId="uptime"
                     type="monotone"
@@ -349,6 +414,12 @@ export function ServiceCard({
               </ResponsiveContainer>
             </div>
           )}
+          {chart.deploys.length > 0 ? (
+            <p className="mt-1 text-[10px] text-slate-400">
+              Dikey çizgiler deploy anlarıdır: mor production, kesikli diğer ortamlar, kırmızı geri
+              alma adayı.
+            </p>
+          ) : null}
           <p className="mb-1.5 mt-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
             Son kontroller
           </p>
