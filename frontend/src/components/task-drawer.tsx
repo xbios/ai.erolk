@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { tr } from "date-fns/locale";
@@ -13,6 +14,7 @@ import {
   Pencil,
   Plus,
   Send,
+  Siren,
   Timer,
   Trash2,
   User,
@@ -24,6 +26,7 @@ import { Avatar, EmptyState, Spinner } from "./ui/misc";
 import { IncidentBadge, LabelChip, PriorityBadge, StatusBadge } from "./badges";
 import { OPEN_TASK_STATUSES, api } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { noteUrl, useCreatePostmortem } from "../lib/postmortem";
 import { queryKeys } from "../lib/query";
 import type { ChecklistItem, Task, TaskInput, TaskPriority, TaskStatus } from "../lib/types";
 import {
@@ -55,7 +58,9 @@ export function TaskDrawer({
   canManage?: boolean;
 }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { user } = useAuth();
+  const postmortem = useCreatePostmortem(projectId);
   const [commentText, setCommentText] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [blockerToAdd, setBlockerToAdd] = useState("");
@@ -525,6 +530,50 @@ export function TaskDrawer({
               </Button>
             </form>
           </section>
+
+          {task.incident_service || task.postmortem_note_id !== null ? (
+            <section>
+              <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                <Siren className="h-3.5 w-3.5" />
+                Postmortem
+              </h3>
+              {task.postmortem_note_id !== null ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => navigate(noteUrl(projectId, task.postmortem_note_id as number))}
+                >
+                  Postmortem notunu aç
+                </Button>
+              ) : (
+                <div
+                  className={cn(
+                    "rounded-lg px-3 py-2.5 text-xs leading-relaxed",
+                    task.status === "done"
+                      ? "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200"
+                      : "bg-slate-50 text-slate-600",
+                  )}
+                >
+                  <p>
+                    {task.status === "done"
+                      ? "Olay kapandı ama postmortem notu yok. "
+                      : "Olay kapanınca kök nedeni ve aksiyonları kayda geçirmek için önerilir. "}
+                    Zorunlu değil; taslağın zaman çizelgesi ve etki bölümleri kontrol
+                    kayıtlarından doldurulur.
+                  </p>
+                  <Button
+                    size="sm"
+                    variant={task.status === "done" ? "primary" : "secondary"}
+                    className="mt-2"
+                    loading={postmortem.isPending}
+                    onClick={() => postmortem.mutate(task.id)}
+                  >
+                    Postmortem taslağı oluştur
+                  </Button>
+                </div>
+              )}
+            </section>
+          ) : null}
 
           <section>
             <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">

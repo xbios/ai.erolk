@@ -87,6 +87,8 @@ export interface ProjectNote {
   title: string;
   body: string;
   author: UserBrief | null;
+  /** Postmortem notuysa bağlı olay görevi. */
+  incident_task: TaskBrief | null;
   created_at: string;
   updated_at: string;
 }
@@ -268,6 +270,8 @@ export interface Task {
   comment_count: number;
   /** Olay görevi ise düşen servis (servis silindiyse null). */
   incident_service: ServiceBrief | null;
+  /** Görevin postmortem notu (varsa). */
+  postmortem_note_id: number | null;
   completed_at: string | null;
   created_at: string;
   updated_at: string;

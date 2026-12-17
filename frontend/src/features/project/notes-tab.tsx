@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { FileText, Pencil, Plus, Trash2 } from "lucide-react";
+import { FileText, Pencil, Plus, Siren, Trash2 } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Dialog, Drawer } from "../../components/ui/dialog";
@@ -12,7 +12,7 @@ import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { queryKeys } from "../../lib/query";
 import type { ProjectNote } from "../../lib/types";
-import { cn, errorMessage, formatRelative } from "../../lib/utils";
+import { cn, errorMessage, formatRelative, taskCode } from "../../lib/utils";
 
 function plainPreview(body: string): string {
   return body
@@ -24,12 +24,21 @@ function plainPreview(body: string): string {
 
 export function NotesTab({
   projectId,
+  projectKey,
   canWrite,
   canManage,
+  openNoteId = null,
+  onNoteOpened,
+  onOpenTask,
 }: {
   projectId: number;
+  projectKey: string;
   canWrite: boolean;
   canManage: boolean;
+  /** Dışarıdan açılması istenen not (ör. postmortem oluşturulunca). */
+  openNoteId?: number | null;
+  onNoteOpened?: () => void;
+  onOpenTask?: (taskId: number) => void;
 }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
@@ -47,6 +56,15 @@ export function NotesTab({
     queryKey: queryKeys.notes(projectId),
     queryFn: () => api.notes.list(projectId),
   });
+
+  useEffect(() => {
+    if (openNoteId === null) return;
+    const note = notes.find((item) => item.id === openNoteId);
+    if (note) {
+      setSelected(note);
+      onNoteOpened?.();
+    }
+  }, [openNoteId, notes, onNoteOpened]);
 
   function invalidate() {
     void queryClient.invalidateQueries({ queryKey: queryKeys.notes(projectId) });
@@ -203,6 +221,26 @@ export function NotesTab({
           ) : null
         }
       >
+        {selected?.incident_task ? (
+          <button
+            type="button"
+            disabled={!onOpenTask}
+            onClick={() => {
+              const taskId = selected.incident_task?.id;
+              if (taskId === undefined) return;
+              setSelected(null);
+              onOpenTask?.(taskId);
+            }}
+            className="mb-4 flex w-full items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-left text-xs text-rose-700 ring-1 ring-inset ring-rose-200 transition-colors hover:bg-rose-100"
+          >
+            <Siren className="h-3.5 w-3.5 shrink-0" />
+            <span className="font-medium">Postmortem ·</span>
+            <span className="font-mono">
+              {taskCode(projectKey, selected.incident_task.number)}
+            </span>
+            <span className="truncate">{selected.incident_task.title}</span>
+          </button>
+        ) : null}
         <Markdown content={selected?.body ?? ""} />
       </Drawer>
 

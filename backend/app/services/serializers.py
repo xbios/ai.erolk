@@ -13,6 +13,7 @@ from app.models.decision import Decision
 from app.models.notification import Notification
 from app.models.planning import Milestone, Release, TaskDependency
 from app.models.project import Project, ProjectMember, Role
+from app.models.project_context import ProjectNote
 from app.models.service import MonitoredService, ServiceCheck, ServiceStatus
 from app.models.task import Label, Task, TaskLabelLink, TaskStatus
 from app.models.tracking import TaskChecklistItem, TimeEntry
@@ -22,6 +23,7 @@ from app.schemas.decision import DecisionBrief, DecisionRead
 from app.schemas.notification import NotificationRead
 from app.schemas.planning import MilestoneBrief, MilestoneRead, ReleaseRead, TaskBrief
 from app.schemas.project import LabelRead, ProjectRead
+from app.schemas.project_context import ProjectNoteRead
 from app.schemas.service import ServiceBrief, ServiceRead
 from app.schemas.task import TaskRead
 from app.schemas.tracking import ChecklistItemRead
@@ -146,6 +148,14 @@ def tasks_to_read(session: Session, tasks: Sequence[Task]) -> list[TaskRead]:
         ).all()
     )
 
+    postmortems = dict(
+        session.exec(
+            select(ProjectNote.incident_task_id, ProjectNote.id).where(
+                ProjectNote.incident_task_id.in_(task_ids)  # type: ignore[union-attr]
+            )
+        ).all()
+    )
+
     service_ids = {task.incident_service_id for task in tasks if task.incident_service_id}
     incident_services = (
         {
@@ -174,6 +184,7 @@ def tasks_to_read(session: Session, tasks: Sequence[Task]) -> list[TaskRead]:
             incident_service=incident_services.get(task.incident_service_id)
             if task.incident_service_id
             else None,
+            postmortem_note_id=postmortems.get(task.id),
         )
         for task in tasks
     ]
@@ -191,6 +202,7 @@ def _task_read(
     logged_hours: float | None,
     comment_count: int,
     incident_service: ServiceBrief | None = None,
+    postmortem_note_id: int | None = None,
 ) -> TaskRead:
     return TaskRead(
         id=task.id or 0,
@@ -230,9 +242,31 @@ def _task_read(
         logged_hours=round(float(logged_hours or 0), 2),
         comment_count=int(comment_count),
         incident_service=incident_service,
+        postmortem_note_id=postmortem_note_id,
         completed_at=task.completed_at,
         created_at=task.created_at,
         updated_at=task.updated_at,
+    )
+
+
+def note_to_read(session: Session, note: ProjectNote) -> ProjectNoteRead:
+    incident = session.get(Task, note.incident_task_id) if note.incident_task_id else None
+    return ProjectNoteRead(
+        id=note.id or 0,
+        project_id=note.project_id,
+        title=note.title,
+        body=note.body,
+        author=user_brief(session.get(User, note.author_id)),
+        incident_task=TaskBrief(
+            id=incident.id or 0,
+            number=incident.number,
+            title=incident.title,
+            status=incident.status,
+        )
+        if incident
+        else None,
+        created_at=note.created_at,
+        updated_at=note.updated_at,
     )
 
 

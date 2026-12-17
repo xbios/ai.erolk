@@ -13,6 +13,7 @@ import { LoadMore } from "../../components/ui/load-more";
 import { Avatar, Skeleton } from "../../components/ui/misc";
 import { IncidentBadge, LabelChip } from "../../components/badges";
 import { api } from "../../lib/api";
+import { suggestsPostmortem, useCreatePostmortem } from "../../lib/postmortem";
 import { queryKeys } from "../../lib/query";
 import type { Page, Task, TaskStatus } from "../../lib/types";
 import {
@@ -278,6 +279,7 @@ export function BoardView({
   const [dragging, setDragging] = useState<Task | null>(null);
   const [overColumn, setOverColumn] = useState<TaskStatus | null>(null);
   const isFetching = useIsFetching({ queryKey: ["tasks", projectId] }) > 0;
+  const postmortem = useCreatePostmortem(projectId);
 
   const move = useMutation({
     mutationFn: ({ task, status }: { task: Task; status: TaskStatus }) =>
@@ -323,6 +325,19 @@ export function BoardView({
         ),
       );
       return { sourceKey, targetKey, previousSource, previousTarget };
+    },
+    onSuccess: (updated, { status }) => {
+      // Olay görevi kapanınca postmortem önerilir (zorunlu değil).
+      if (status === "done" && suggestsPostmortem(updated)) {
+        toast("Olay görevi kapandı", {
+          description: "Kök nedeni ve aksiyonları kayda geçirmek için postmortem notu önerilir.",
+          duration: 10000,
+          action: {
+            label: "Postmortem oluştur",
+            onClick: () => postmortem.mutate(updated.id),
+          },
+        });
+      }
     },
     onError: (error, _variables, context) => {
       if (context) {

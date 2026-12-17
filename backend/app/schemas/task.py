@@ -69,6 +69,8 @@ class TaskRead(SQLModel):
     comment_count: int = 0
     # Olay görevi ise düşen servis (servis silindiyse null).
     incident_service: ServiceBrief | None = None
+    # Görevin postmortem notu (varsa).
+    postmortem_note_id: int | None = None
     completed_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
