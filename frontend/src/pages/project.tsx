@@ -69,6 +69,8 @@ export function ProjectPage() {
   const id = Number(projectId);
   const [tab, setTab] = useState<TabKey>("overview");
   const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
+  // ?note= ile istenen not; notlar sekmesi yüklenince açılır.
+  const [openNoteId, setOpenNoteId] = useState<number | null>(null);
   const [dialog, setDialog] = useState<{ open: boolean; task: Task | null; status: TaskStatus }>({
     open: false,
     task: null,
@@ -84,16 +86,23 @@ export function ProjectPage() {
     const wantsNew = searchParams.get("new") === "1";
     const openTask = Number.isFinite(taskParam) && taskParam > 0;
     const tabParam = TABS.find((item) => item.key === searchParams.get("tab"))?.key;
+    const noteParam = Number(searchParams.get("note"));
+    const openNote = Number.isFinite(noteParam) && noteParam > 0;
 
     if (openTask) setSelectedTaskId(taskParam);
+    if (openNote) {
+      setOpenNoteId(noteParam);
+      setSelectedTaskId(null);
+    }
     if (wantsNew) setDialog({ open: true, task: null, status: "todo" });
     if (tabParam) setTab(tabParam);
 
-    if (openTask || wantsNew || searchParams.has("tab")) {
+    if (openTask || wantsNew || openNote || searchParams.has("tab")) {
       const next = new URLSearchParams(searchParams);
       next.delete("task");
       next.delete("new");
       next.delete("tab");
+      next.delete("note");
       setSearchParams(next, { replace: true });
     }
   }, [id, searchParams, setSearchParams]);
@@ -307,7 +316,15 @@ export function ProjectPage() {
       ) : null}
 
       {tab === "notes" ? (
-        <NotesTab projectId={project.id} canWrite={canWrite} canManage={canManage} />
+        <NotesTab
+          projectId={project.id}
+          projectKey={project.key}
+          canWrite={canWrite}
+          canManage={canManage}
+          openNoteId={openNoteId}
+          onNoteOpened={() => setOpenNoteId(null)}
+          onOpenTask={setSelectedTaskId}
+        />
       ) : null}
 
       {tab === "decisions" ? (

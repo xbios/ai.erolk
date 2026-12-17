@@ -162,12 +162,13 @@ def delete_project(project_id: int, current_user: CurrentUser, session: DbSessio
     if service_ids:
         session.execute(delete(ServiceCheck).where(ServiceCheck.service_id.in_(service_ids)))  # type: ignore[arg-type]
 
+    # Postmortem notları göreve bağlı (FK): görevlerden önce silinir.
+    session.execute(delete(ProjectNote).where(ProjectNote.project_id == project_id))  # type: ignore[arg-type]
     session.execute(delete(Task).where(Task.project_id == project_id))  # type: ignore[arg-type]
     session.execute(delete(Label).where(Label.project_id == project_id))  # type: ignore[arg-type]
     session.execute(delete(MonitoredService).where(MonitoredService.project_id == project_id))  # type: ignore[arg-type]
     session.execute(delete(Activity).where(Activity.project_id == project_id))  # type: ignore[arg-type]
     session.execute(delete(ProjectLink).where(ProjectLink.project_id == project_id))  # type: ignore[arg-type]
-    session.execute(delete(ProjectNote).where(ProjectNote.project_id == project_id))  # type: ignore[arg-type]
     session.execute(delete(Milestone).where(Milestone.project_id == project_id))  # type: ignore[arg-type]
     session.execute(delete(Release).where(Release.project_id == project_id))  # type: ignore[arg-type]
     # Kararlar birbirine (superseded_by_id) bağlı; önce bağları çöz, sonra sil.

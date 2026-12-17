@@ -37,6 +37,8 @@ React + TypeScript arayüz, FastAPI + SQLModel API, tek komutla ayağa kalkan bi
 - **Olay görevi** — servis art arda başarısız olunca servise bağlı, acil öncelikli bir görev
   otomatik açılır; açık olay varken yenisi açılmaz, servis düzelince kesinti süresi göreve yorum
   olarak eklenir. Proje ayarlarından kapatılabilir (varsayılan açık).
+- **Postmortem** — olay görevi kapanınca önerilen (zorunlu değil) Markdown not taslağı: özet, kontrol
+  kayıtlarından doldurulan zaman çizelgesi ve etki, kök neden ve aksiyonlar; not olay görevine bağlıdır.
 - **Panel** — açık görevler, tamamlanma oranı, geciken işler, haftalık akış grafiği, durum dağılımı.
 - **Kimlik doğrulama** — JWT (Bearer) + Argon2 parola hash'leme, korumalı rotalar.
 - **Demo veri** — ilk açılışta örnek projeler, görevler, yorumlar ve servisler.
@@ -142,7 +144,7 @@ Tüm uç noktalar `/api` altında; şema `/api/openapi.json`.
 | Kimlik | `POST /auth/register`, `POST /auth/login`, `GET /auth/me` |
 | Projeler | `GET/POST /projects`, `GET/PATCH/DELETE /projects/{id}` |
 | Üyeler | `GET/POST /projects/{id}/members`, `PATCH/DELETE /projects/{id}/members/{user_id}` |
-| Görevler | `GET/POST /projects/{id}/tasks` (sayfalı; `status`, `priority`, `assignee_id`, `milestone_id`, `label_id`, `q`), `GET/PATCH/DELETE /tasks/{id}`, `PATCH /tasks/{id}/move` |
+| Görevler | `GET/POST /projects/{id}/tasks` (sayfalı; `status`, `priority`, `assignee_id`, `milestone_id`, `label_id`, `q`), `GET/PATCH/DELETE /tasks/{id}`, `PATCH /tasks/{id}/move`, `POST /tasks/{id}/postmortem` |
 | Bağımlılık | `POST /tasks/{id}/dependencies`, `DELETE /tasks/{id}/dependencies/{blocker_id}` |
 | Checklist | `POST /tasks/{id}/checklist`, `PATCH/DELETE /tasks/{id}/checklist/{item_id}` |
 | Süre | `GET/POST /tasks/{id}/time`, `DELETE /tasks/{id}/time/{entry_id}` |

@@ -293,6 +293,9 @@ export const api = {
     move: (id: number, input: { status: TaskStatus; position: number }) =>
       request<Task>(`/tasks/${id}/move`, { method: "PATCH", body: body(input) }),
     remove: (id: number) => request<void>(`/tasks/${id}`, { method: "DELETE" }),
+    /** Postmortem notu taslağı (görev başına bir tane; varsa 409). */
+    postmortem: (id: number) =>
+      request<ProjectNote>(`/tasks/${id}/postmortem`, { method: "POST" }),
     dependencies: {
       add: (taskId: number, blockedByTaskId: number) =>
         request<Task>(`/tasks/${taskId}/dependencies`, {

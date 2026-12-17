@@ -165,7 +165,7 @@ User ──< ProjectMember >── Project ──< Task ──< Comment
 | `comment` | task_id, author_id, body |
 | `activity` | project_id, actor_id, action (`task.created`…), message, entity |
 | `projectlink` | label, url, kind (repo/deploy/docs/design/ci/other) |
-| `projectnote` | title, body (Markdown), author_id, updated_at |
+| `projectnote` | title, body (Markdown), author_id, updated_at, incident_task_id (postmortem ise olay görevi; unique, görev silinince NULL) |
 | `monitoredservice` | name, url, method, expected_status, interval_seconds, last_status, last_latency_ms, consecutive_failures, alert_active, down_since (süren kesintinin başlangıcı) |
 | `servicecheck` | service_id, status_code, latency_ms, ok, error, checked_at |
 | `telegramlink` | user_id (unique), chat_id (unique, BigInteger), link_code + code_expires_at, notifications_enabled, last_notification_id (teslim imleci) |
@@ -194,7 +194,7 @@ Tümü `/api` altında; şema `/api/openapi.json`, doküman `/api/docs`.
 | Projeler | `GET/POST /projects`, `GET/PATCH/DELETE /projects/{id}` |
 | Üyeler | `GET /projects/{id}/members`, `POST /projects/{id}/members`, `PATCH/DELETE /projects/{id}/members/{user_id}` |
 | Etiketler | `GET/POST /projects/{id}/labels` |
-| Görevler | `GET/POST /projects/{id}/tasks` (sayfalı), `GET/PATCH/DELETE /tasks/{id}`, `PATCH /tasks/{id}/move` |
+| Görevler | `GET/POST /projects/{id}/tasks` (sayfalı), `GET/PATCH/DELETE /tasks/{id}`, `PATCH /tasks/{id}/move`, `POST /tasks/{id}/postmortem` |
 | Bağımlılık | `POST /tasks/{id}/dependencies`, `DELETE /tasks/{id}/dependencies/{blocker_id}` |
 | Checklist | `POST /tasks/{id}/checklist`, `PATCH/DELETE /tasks/{id}/checklist/{item_id}` |
 | Süre | `GET/POST /tasks/{id}/time`, `DELETE /tasks/{id}/time/{entry_id}` |
@@ -258,7 +258,8 @@ Tamamlanan: `⌘K` komut paleti · uygulama içi bildirimler (bahsetme/atama/yor
 burndown · sürüm kaydı · görev bağımlılığı · checklist ve süre takibi · Telegram botu ·
 mimari karar kayıtları (ADR) · CI (GitHub Actions) · Alembic migration'ları ·
 imleçli sayfalama (pano kolon başına 50 görev) · görev listesinde N+1 sorgu giderildi ·
-olay görevi (servis düşünce otomatik `urgent` görev, kesinti süresi yorumu).
+olay görevi (servis düşünce otomatik `urgent` görev, kesinti süresi yorumu) ·
+postmortem taslağı (olay görevine bağlı not).
 Kalan: dosya eki · sprint kapasitesi/velocity · rol bazlı ince yetkiler.
 
 **Faz 3 — Ölçek ve operasyon.**
@@ -283,7 +284,9 @@ denetim dışa aktarma · çok kiracılı yapı · gözlemlenebilirlik (OpenTele
 | Olay görevi varsayılan açık | Özellik kurulumsuz çalışır; gürültü servis başına tek açık olay ve proje ayarıyla sınırlanır | Bakım penceresinde olay açılmaz |
 | Tek açık olay sorguyla sağlanır | "Servise bağlı, `done` olmayan görev" sorgusu; tek instance varsayımıyla yeterli, iki instance'ta çift görev açılabilir | Ölçekte kısmi unique index veya kilit |
 | Otomatik görev ve yorumlar proje sahibi adına | Sistem kullanıcısı yok; yorumlar `İzleme:` önekiyle ayırt edilir | Sistem/bot aktörü |
-| Olay görevi servis düzelince kapanmaz | Kök neden ve postmortem ekibin işi; yalnızca kesinti süresi yorum olarak eklenir | Postmortem şablonu (Faz B) |
+| Olay görevi servis düzelince kapanmaz | Kök neden ve postmortem ekibin işi; yalnızca kesinti süresi yorum olarak eklenir | — |
+| Postmortem önerilir, zorunlu değil | Küçük kesintilerde görev kapatmayı engellemez; kapanmış ama postmortem'siz olaylarda görev detayında hatırlatma, panoda kapanışta öneri | Hedef: 30 dk'dan uzun kesintilerin %80'i |
+| Postmortem zaman çizelgesi kontrol kayıtlarından | Kesinti dönemleri `servicecheck`'ten hesaplanır (yorum metnine bağlı değil); servis silinmişse yalnızca görev olayları yazılır | ADR bağı Faz C'deki karar–görev bağıyla |
 | Telegram long-polling (uygulama içinde) | Public URL/webhook gerekmez; tek instance, bildirimler ≤5 sn gecikmeli | Ölçekte webhook + kuyruk |
 | Telegram teslimi imleçle | `notification` tablosuna dokunmaz, yeniden başlatmada kayıp yok | — |
 | Demo seed varsayılan açık | İlk deneyim hızlı | `SEED_DEMO_DATA=false` |

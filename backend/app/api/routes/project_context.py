@@ -26,7 +26,7 @@ from app.schemas.project_context import (
     ProjectNoteUpdate,
 )
 from app.services.activity import log_activity
-from app.services.serializers import user_brief
+from app.services.serializers import note_to_read
 
 router = APIRouter(prefix="/projects", tags=["project-context"])
 
@@ -60,18 +60,6 @@ def _link_to_read(link: ProjectLink) -> ProjectLinkRead:
         url=link.url,
         kind=link.kind,
         created_at=link.created_at,
-    )
-
-
-def _note_to_read(session: Session, note: ProjectNote) -> ProjectNoteRead:
-    return ProjectNoteRead(
-        id=note.id or 0,
-        project_id=note.project_id,
-        title=note.title,
-        body=note.body,
-        author=user_brief(session.get(User, note.author_id)),
-        created_at=note.created_at,
-        updated_at=note.updated_at,
     )
 
 
@@ -184,7 +172,7 @@ def list_notes(
         .where(ProjectNote.project_id == project_id)
         .order_by(ProjectNote.updated_at.desc())
     ).all()
-    return [_note_to_read(session, note) for note in notes]
+    return [note_to_read(session, note) for note in notes]
 
 
 @router.post(
@@ -218,7 +206,7 @@ def create_note(
     )
     session.commit()
     session.refresh(note)
-    return _note_to_read(session, note)
+    return note_to_read(session, note)
 
 
 @router.patch("/{project_id}/notes/{note_id}", response_model=ProjectNoteRead)
@@ -255,7 +243,7 @@ def update_note(
     )
     session.commit()
     session.refresh(note)
-    return _note_to_read(session, note)
+    return note_to_read(session, note)
 
 
 @router.delete("/{project_id}/notes/{note_id}", status_code=status.HTTP_204_NO_CONTENT)

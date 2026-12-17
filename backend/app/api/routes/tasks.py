@@ -11,14 +11,17 @@ from app.core.security import utcnow
 from app.models.notification import Notification, NotificationType
 from app.models.planning import Milestone, TaskDependency
 from app.models.project import Project, ProjectMember, Role
+from app.models.project_context import ProjectNote
 from app.models.task import Label, Task, TaskLabelLink, TaskPriority, TaskStatus
 from app.models.tracking import TaskChecklistItem, TimeEntry
 from app.schemas.pagination import Page
+from app.schemas.project_context import ProjectNoteRead
 from app.schemas.task import TaskCreate, TaskMove, TaskRead, TaskUpdate
 from app.services.activity import log_activity
 from app.services.notifications import notify
 from app.services.pagination import count_rows, paginate
-from app.services.serializers import task_to_read, tasks_to_read
+from app.services.postmortem import build_postmortem
+from app.services.serializers import note_to_read, task_to_read, tasks_to_read
 from app.services.tasks import next_task_number, next_task_position
 
 router = APIRouter(tags=["tasks"])
@@ -189,6 +192,54 @@ def create_task(
     return task_to_read(session, task)
 
 
+@router.post(
+    "/tasks/{task_id}/postmortem",
+    response_model=ProjectNoteRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_postmortem(
+    task_id: int, current_user: CurrentUser, session: DbSession
+) -> ProjectNoteRead:
+    """Görev için postmortem notu taslağı oluşturur (zorunlu değil; olay görevlerinde önerilir).
+
+    Zaman çizelgesi ve etki servisin kontrol kayıtlarından doldurulur; görev başına tek not.
+    """
+    task, project = get_task_for_user(session, task_id, current_user, Role.MEMBER)
+    existing = session.exec(
+        select(ProjectNote).where(ProjectNote.incident_task_id == task_id)
+    ).first()
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Bu görevin postmortem notu zaten var",
+        )
+
+    title, body = build_postmortem(session, task, project)
+    note = ProjectNote(
+        project_id=project.id or 0,
+        title=title,
+        body=body,
+        author_id=current_user.id or 0,
+        incident_task_id=task.id,
+    )
+    project.updated_at = utcnow()
+    session.add(note)
+    session.add(project)
+    session.flush()
+    log_activity(
+        session,
+        project_id=project.id or 0,
+        actor=current_user,
+        action="postmortem.created",
+        message=f"{current_user.full_name} {project.key}-{task.number} için postmortem notu açtı",
+        entity_type="note",
+        entity_id=note.id,
+    )
+    session.commit()
+    session.refresh(note)
+    return note_to_read(session, note)
+
+
 @router.get("/tasks/{task_id}", response_model=TaskRead)
 def get_task(task_id: int, current_user: CurrentUser, session: DbSession) -> TaskRead:
     task, _ = get_task_for_user(session, task_id, current_user)
@@ -336,6 +387,12 @@ def delete_task(task_id: int, current_user: CurrentUser, session: DbSession) -> 
         )
     )
     session.execute(delete(TaskChecklistItem).where(TaskChecklistItem.task_id == task_id))
+    # Postmortem notu proje hafızasıdır: görev silinse de kalır, yalnızca bağ kalkar.
+    session.execute(
+        update(ProjectNote)
+        .where(ProjectNote.incident_task_id == task_id)  # type: ignore[arg-type]
+        .values(incident_task_id=None)
+    )
     session.execute(delete(TimeEntry).where(TimeEntry.task_id == task_id))
     # Servis düşme/düzelme bildirimleri izleme geçmişidir: görev silinse de kalır.
     session.execute(

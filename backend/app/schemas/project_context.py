@@ -7,6 +7,7 @@ from pydantic import Field, field_validator, model_validator
 from sqlmodel import SQLModel
 
 from app.models.project_context import LinkKind
+from app.schemas.planning import TaskBrief
 from app.schemas.user import UserBrief
 
 
@@ -119,5 +120,7 @@ class ProjectNoteRead(SQLModel):
     title: str
     body: str
     author: UserBrief | None = None
+    # Postmortem notuysa bağlı olay görevi.
+    incident_task: TaskBrief | None = None
     created_at: datetime
     updated_at: datetime
