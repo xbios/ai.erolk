@@ -18,7 +18,7 @@ from app.schemas.dashboard import (
     StatusCount,
     ThroughputPoint,
 )
-from app.services.serializers import activity_to_read, service_to_read, task_to_read
+from app.services.serializers import activity_to_read, service_to_read, tasks_to_read
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -141,7 +141,7 @@ def overview(
             for priority in TaskPriority
         ],
         throughput=throughput,
-        upcoming_tasks=[task_to_read(session, task) for task in upcoming],
+        upcoming_tasks=tasks_to_read(session, upcoming),
         recent_activity=[activity_to_read(session, activity) for activity in activities],
         services=ServiceSummary(
             total=len(services),

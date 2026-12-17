@@ -29,7 +29,7 @@ def test_assignment_notification(client, auth, project):
 
     task = _create_task(client, headers, project["id"], "Atama bildirimi", assignee_id=member["id"])
 
-    notifications = client.get("/api/notifications", headers=member_headers).json()
+    notifications = client.get("/api/notifications", headers=member_headers).json()["items"]
     assert len(notifications) == 1
     assert notifications[0]["type"] == "assigned"
     assert notifications[0]["task_id"] == task["id"]
@@ -40,7 +40,7 @@ def test_assignment_notification(client, auth, project):
         client, headers, project["id"], "Kendi görevim", assignee_id=owner["id"]
     )
     assert own_task["assignee"]["id"] == owner["id"]
-    assert client.get("/api/notifications", headers=headers).json() == []
+    assert client.get("/api/notifications", headers=headers).json()["items"] == []
 
 
 def test_comment_and_mention_notifications(client, auth, project):
@@ -57,7 +57,7 @@ def test_comment_and_mention_notifications(client, auth, project):
         json={"body": "Merhaba @Üye Kişi, buna bakabilir misin?"},
         headers=headers,
     )
-    notifications = client.get("/api/notifications", headers=member_headers).json()
+    notifications = client.get("/api/notifications", headers=member_headers).json()["items"]
     types = [item["type"] for item in notifications]
     assert types.count("mention") == 1
     assert types.count("comment") == 0
@@ -68,19 +68,19 @@ def test_comment_and_mention_notifications(client, auth, project):
         json={"body": "Kontrol ettim, tamam."},
         headers=member_headers,
     )
-    owner_notifications = client.get("/api/notifications", headers=headers).json()
+    owner_notifications = client.get("/api/notifications", headers=headers).json()["items"]
     assert any(
         item["type"] == "comment" and item["task_id"] == task["id"] for item in owner_notifications
     )
 
     # Kendi görevine kendi yorumu bildirim üretmez.
-    before = client.get("/api/notifications", headers=headers).json()
+    before = client.get("/api/notifications", headers=headers).json()["items"]
     client.post(
         f"/api/tasks/{other['id']}/comments",
         json={"body": "Not aldım."},
         headers=headers,
     )
-    after = client.get("/api/notifications", headers=headers).json()
+    after = client.get("/api/notifications", headers=headers).json()["items"]
     assert len(after) == len(before)
 
 
@@ -95,7 +95,7 @@ def test_notification_read_endpoints(client, auth, project):
     count = client.get("/api/notifications/unread-count", headers=member_headers).json()
     assert count["count"] == 2
 
-    listing = client.get("/api/notifications", headers=member_headers).json()
+    listing = client.get("/api/notifications", headers=member_headers).json()["items"]
     assert len(listing) == 2
 
     first = listing[0]
@@ -103,7 +103,9 @@ def test_notification_read_endpoints(client, auth, project):
     assert read.status_code == 200
     assert read.json()["is_read"] is True
 
-    unread = client.get("/api/notifications?unread_only=true", headers=member_headers).json()
+    unread = client.get("/api/notifications?unread_only=true", headers=member_headers).json()[
+        "items"
+    ]
     assert len(unread) == 1
 
     # Başkasının bildirimi okunamaz.

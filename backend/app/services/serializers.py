@@ -1,7 +1,10 @@
 """Model → şema dönüşümleri (tek yerde tutulur, router'lar sade kalır)."""
 
+from collections import defaultdict
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy.orm import aliased
 from sqlmodel import Session, func, select
 
 from app.models.activity import Activity
@@ -11,7 +14,7 @@ from app.models.notification import Notification
 from app.models.planning import Milestone, Release, TaskDependency
 from app.models.project import Project, ProjectMember, Role
 from app.models.service import MonitoredService, ServiceCheck, ServiceStatus
-from app.models.task import Label, Task, TaskStatus
+from app.models.task import Label, Task, TaskLabelLink, TaskStatus
 from app.models.tracking import TaskChecklistItem, TimeEntry
 from app.models.user import User
 from app.schemas.comment import ActivityRead, CommentRead
@@ -72,34 +75,107 @@ def project_to_read(session: Session, project: Project, viewer: User) -> Project
 
 
 def task_to_read(session: Session, task: Task) -> TaskRead:
-    assignee = session.get(User, task.assignee_id) if task.assignee_id else None
-    creator = session.get(User, task.created_by_id)
-    labels = sorted(task.labels, key=lambda item: item.name.lower())
-    milestone = session.get(Milestone, task.milestone_id) if task.milestone_id else None
+    return tasks_to_read(session, [task])[0]
 
-    blockers: list[TaskBrief] = []
-    dependencies = session.exec(
-        select(TaskDependency).where(TaskDependency.task_id == task.id)
-    ).all()
-    for dependency in dependencies:
-        blocker = session.get(Task, dependency.blocked_by_task_id)
-        if blocker is not None:
-            blockers.append(
-                TaskBrief(id=blocker.id or 0, title=blocker.title, status=blocker.status)
+
+def tasks_to_read(session: Session, tasks: Sequence[Task]) -> list[TaskRead]:
+    """Görevleri toplu serileştirir: görev sayısından bağımsız, sabit sayıda sorgu (N+1 yok)."""
+    if not tasks:
+        return []
+    task_ids = [task.id for task in tasks]
+
+    user_ids = {task.created_by_id for task in tasks} | {
+        task.assignee_id for task in tasks if task.assignee_id
+    }
+    users = {user.id: user for user in session.exec(select(User).where(User.id.in_(user_ids)))}
+
+    milestone_ids = {task.milestone_id for task in tasks if task.milestone_id}
+    milestones = (
+        {m.id: m for m in session.exec(select(Milestone).where(Milestone.id.in_(milestone_ids)))}
+        if milestone_ids
+        else {}
+    )
+
+    labels: dict[int, list[Label]] = defaultdict(list)
+    for task_id, label in session.exec(
+        select(TaskLabelLink.task_id, Label)
+        .join(Label, Label.id == TaskLabelLink.label_id)
+        .where(TaskLabelLink.task_id.in_(task_ids))
+    ):
+        labels[task_id].append(label)
+
+    Blocker = aliased(Task)
+    blockers: dict[int, list[TaskBrief]] = defaultdict(list)
+    for task_id, blocker in session.exec(
+        select(TaskDependency.task_id, Blocker)
+        .join(Blocker, Blocker.id == TaskDependency.blocked_by_task_id)
+        .where(TaskDependency.task_id.in_(task_ids))
+        .order_by(TaskDependency.id)
+    ):
+        blockers[task_id].append(
+            TaskBrief(
+                id=blocker.id or 0,
+                number=blocker.number,
+                title=blocker.title,
+                status=blocker.status,
             )
+        )
 
-    checklist_items = session.exec(
+    checklists: dict[int, list[TaskChecklistItem]] = defaultdict(list)
+    for item in session.exec(
         select(TaskChecklistItem)
-        .where(TaskChecklistItem.task_id == task.id)
+        .where(TaskChecklistItem.task_id.in_(task_ids))
         .order_by(TaskChecklistItem.position, TaskChecklistItem.id)
-    ).all()
-    logged_hours = session.exec(
-        select(func.coalesce(func.sum(TimeEntry.hours), 0.0)).where(TimeEntry.task_id == task.id)
-    ).one()
+    ):
+        checklists[item.task_id].append(item)
 
+    logged_hours = dict(
+        session.exec(
+            select(TimeEntry.task_id, func.sum(TimeEntry.hours))
+            .where(TimeEntry.task_id.in_(task_ids))
+            .group_by(TimeEntry.task_id)
+        ).all()
+    )
+    comment_counts = dict(
+        session.exec(
+            select(Comment.task_id, func.count())
+            .where(Comment.task_id.in_(task_ids))
+            .group_by(Comment.task_id)
+        ).all()
+    )
+
+    return [
+        _task_read(
+            task,
+            assignee=users.get(task.assignee_id) if task.assignee_id else None,
+            creator=users.get(task.created_by_id),
+            milestone=milestones.get(task.milestone_id) if task.milestone_id else None,
+            labels=labels[task.id],
+            blockers=blockers[task.id],
+            checklist=checklists[task.id],
+            logged_hours=logged_hours.get(task.id),
+            comment_count=comment_counts.get(task.id, 0),
+        )
+        for task in tasks
+    ]
+
+
+def _task_read(
+    task: Task,
+    *,
+    assignee: User | None,
+    creator: User | None,
+    milestone: Milestone | None,
+    labels: list[Label],
+    blockers: list[TaskBrief],
+    checklist: list[TaskChecklistItem],
+    logged_hours: float | None,
+    comment_count: int,
+) -> TaskRead:
     return TaskRead(
         id=task.id or 0,
         project_id=task.project_id,
+        number=task.number,
         title=task.title,
         description=task.description,
         status=task.status,
@@ -117,7 +193,8 @@ def task_to_read(session: Session, task: Task) -> TaskRead:
         estimate_hours=task.estimate_hours,
         position=task.position,
         labels=[
-            LabelRead(id=label.id or 0, name=label.name, color=label.color) for label in labels
+            LabelRead(id=label.id or 0, name=label.name, color=label.color)
+            for label in sorted(labels, key=lambda item: item.name.lower())
         ],
         checklist=[
             ChecklistItemRead(
@@ -128,10 +205,10 @@ def task_to_read(session: Session, task: Task) -> TaskRead:
                 position=item.position,
                 created_at=item.created_at,
             )
-            for item in checklist_items
+            for item in checklist
         ],
         logged_hours=round(float(logged_hours or 0), 2),
-        comment_count=_count(session, Comment, Comment.task_id == task.id),
+        comment_count=int(comment_count),
         completed_at=task.completed_at,
         created_at=task.created_at,
         updated_at=task.updated_at,

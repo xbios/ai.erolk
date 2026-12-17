@@ -18,6 +18,7 @@ from app.models.task import Label, Task, TaskLabelLink
 from app.models.tracking import TaskChecklistItem, TimeEntry
 from app.models.user import User
 from app.schemas.comment import ActivityRead
+from app.schemas.pagination import Page
 from app.schemas.project import (
     LabelCreate,
     LabelRead,
@@ -29,6 +30,7 @@ from app.schemas.project import (
     ProjectUpdate,
 )
 from app.services.activity import log_activity
+from app.services.pagination import paginate
 from app.services.serializers import activity_to_read, label_to_read, project_to_read, user_brief
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -346,18 +348,24 @@ def delete_label(
     session.commit()
 
 
-@router.get("/{project_id}/activity", response_model=list[ActivityRead])
+@router.get("/{project_id}/activity", response_model=Page[ActivityRead])
 def project_activity(
     project_id: int,
     current_user: CurrentUser,
     session: DbSession,
+    cursor: str | None = Query(default=None, description="Önceki sayfanın `next_cursor` değeri"),
     limit: int = Query(default=30, ge=1, le=100),
-) -> list[ActivityRead]:
+) -> Page[ActivityRead]:
     get_project_for_user(session, project_id, current_user)
-    activities = session.exec(
-        select(Activity)
-        .where(Activity.project_id == project_id)
-        .order_by(Activity.created_at.desc())
-        .limit(limit)
-    ).all()
-    return [activity_to_read(session, activity) for activity in activities]
+    activities, next_cursor = paginate(
+        session,
+        select(Activity).where(Activity.project_id == project_id),
+        [Activity.created_at, Activity.id],
+        cursor=cursor,
+        limit=limit,
+        descending=True,
+    )
+    return Page(
+        items=[activity_to_read(session, activity) for activity in activities],
+        next_cursor=next_cursor,
+    )

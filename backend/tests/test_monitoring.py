@@ -40,8 +40,9 @@ class _FakeAsyncClient:
 
 @pytest.fixture
 def fake_http(monkeypatch):
-    import app.services.monitoring as monitoring
     import httpx
+
+    import app.services.monitoring as monitoring
 
     monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
     _FakeAsyncClient.requests = []
@@ -93,17 +94,20 @@ def test_monitor_target_rejects_private_dns_and_ip(monkeypatch):
 
 
 def test_legacy_monitoring_schema_gets_alert_columns():
-    from app.db.migrations import ensure_legacy_columns
     from sqlalchemy import create_engine, inspect, text
+
+    from app.db.upgrade import current_revision, head_revision, upgrade_database
 
     engine = create_engine("sqlite://")
     with engine.begin() as connection:
         connection.execute(text("CREATE TABLE task (id INTEGER PRIMARY KEY)"))
         connection.execute(text("CREATE TABLE monitoredservice (id INTEGER PRIMARY KEY)"))
-        connection.execute(text("CREATE TABLE servicecheck (service_id INTEGER, checked_at DATETIME)"))
+        connection.execute(
+            text("CREATE TABLE servicecheck (service_id INTEGER, checked_at DATETIME)")
+        )
         connection.execute(text("INSERT INTO monitoredservice (id) VALUES (1)"))
 
-    ensure_legacy_columns(engine)
+    upgrade_database(engine)
 
     columns = {column["name"] for column in inspect(engine).get_columns("monitoredservice")}
     assert {"consecutive_failures", "alert_active"}.issubset(columns)
@@ -111,11 +115,11 @@ def test_legacy_monitoring_schema_gets_alert_columns():
     assert "ix_servicecheck_service_checked" in indexes
     with engine.connect() as connection:
         values = connection.execute(
-            text(
-                "SELECT consecutive_failures, alert_active FROM monitoredservice WHERE id = 1"
-            )
+            text("SELECT consecutive_failures, alert_active FROM monitoredservice WHERE id = 1")
         ).one()
+        revision = current_revision(connection)
     assert values == (0, False)
+    assert revision == head_revision()
     engine.dispose()
 
 
@@ -141,7 +145,7 @@ def test_service_check_updates_status(client, auth, project, fake_http):
     assert request["kwargs"]["headers"]["Host"] == "example.com"
     assert request["kwargs"]["extensions"]["sni_hostname"] == b"example.com"
 
-    checks = client.get(f"/api/services/{service_id}/checks", headers=headers).json()
+    checks = client.get(f"/api/services/{service_id}/checks", headers=headers).json()["items"]
     assert len(checks) == 1
     assert service_id in [
         item["id"] for item in client.get("/api/services", headers=headers).json()
@@ -185,25 +189,27 @@ def test_service_notifications_after_consecutive_failures_and_recovery(
     first_failure = client.post(f"/api/services/{service_id}/check", headers=headers)
     assert first_failure.status_code == 200
     notifications_url = "/api/notifications"
-    assert client.get(notifications_url, headers=headers).json() == []
+    assert client.get(notifications_url, headers=headers).json()["items"] == []
 
     second_failure = client.post(f"/api/services/{service_id}/check", headers=headers)
     assert second_failure.status_code == 200
-    notifications = client.get(notifications_url, headers=headers).json()
+    notifications = client.get(notifications_url, headers=headers).json()["items"]
     assert [item["type"] for item in notifications] == ["service_down"]
 
     client.post(f"/api/services/{service_id}/check", headers=headers)
-    notifications = client.get(notifications_url, headers=headers).json()
+    notifications = client.get(notifications_url, headers=headers).json()["items"]
     assert [item["type"] for item in notifications] == ["service_down"]
 
     monkeypatch.setattr(_FakeResponse, "status_code", 200)
     recovered = client.post(f"/api/services/{service_id}/check", headers=headers)
     assert recovered.status_code == 200
-    notifications = client.get(notifications_url, headers=headers).json()
+    notifications = client.get(notifications_url, headers=headers).json()["items"]
     assert [item["type"] for item in notifications] == ["service_recovered", "service_down"]
 
 
-def test_service_history_groups_checks_by_time_bucket(client, auth, project, fake_http, monkeypatch):
+def test_service_history_groups_checks_by_time_bucket(
+    client, auth, project, fake_http, monkeypatch
+):
     headers, _ = auth
     created = client.post(
         f"/api/projects/{project['id']}/services",

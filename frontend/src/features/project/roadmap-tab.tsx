@@ -196,7 +196,8 @@ export function RoadmapTab({
 
   const { data: milestoneTasks = [], isLoading: tasksLoading } = useQuery({
     queryKey: queryKeys.tasks(projectId, { milestone_id: selected?.id, view: "roadmap" }),
-    queryFn: () => api.tasks.list(projectId, { milestone_id: selected?.id as number }),
+    // Burndown milestone'un tüm görevlerine ihtiyaç duyar: sayfalar sonuna kadar izlenir.
+    queryFn: () => api.tasks.listAll(projectId, { milestone_id: selected?.id as number }),
     enabled: selected !== null,
   });
 

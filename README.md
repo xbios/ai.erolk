@@ -1,5 +1,7 @@
 # aierol
 
+[![CI](https://github.com/xbios/ai.erolk/actions/workflows/ci.yml/badge.svg)](https://github.com/xbios/ai.erolk/actions/workflows/ci.yml)
+
 Proje takip, geliştirme ve **servis izleme** platformu için tam çalışan bir başlangıç iskeleti.
 React + TypeScript arayüz, FastAPI + SQLModel API, tek komutla ayağa kalkan bir geliştirme ortamı.
 
@@ -95,6 +97,8 @@ demo@aierol.dev / demo1234
 | `npm test` | Backend testleri (pytest) |
 | `npm run lint` | Ruff + TypeScript tip kontrolü |
 | `npm run format` | Python kodunu biçimlendirir |
+| `npm run db:upgrade` | Veritabanını son migration'a getirir (açılışta da otomatik çalışır) |
+| `npm run db:revision -- "açıklama" --rev-id 0003` | Model değişikliğinden yeni Alembic revizyonu üretir (sıradaki numarayla) |
 
 Backend'e özel komutlar `backend/` içinde `uv run ...` ile çalıştırılır.
 
@@ -135,21 +139,23 @@ Tüm uç noktalar `/api` altında; şema `/api/openapi.json`.
 | Kimlik | `POST /auth/register`, `POST /auth/login`, `GET /auth/me` |
 | Projeler | `GET/POST /projects`, `GET/PATCH/DELETE /projects/{id}` |
 | Üyeler | `GET/POST /projects/{id}/members`, `PATCH/DELETE /projects/{id}/members/{user_id}` |
-| Görevler | `GET/POST /projects/{id}/tasks`, `GET/PATCH/DELETE /tasks/{id}`, `PATCH /tasks/{id}/move` |
+| Görevler | `GET/POST /projects/{id}/tasks` (sayfalı; `status`, `priority`, `assignee_id`, `milestone_id`, `label_id`, `q`), `GET/PATCH/DELETE /tasks/{id}`, `PATCH /tasks/{id}/move` |
 | Bağımlılık | `POST /tasks/{id}/dependencies`, `DELETE /tasks/{id}/dependencies/{blocker_id}` |
 | Checklist | `POST /tasks/{id}/checklist`, `PATCH/DELETE /tasks/{id}/checklist/{item_id}` |
 | Süre | `GET/POST /tasks/{id}/time`, `DELETE /tasks/{id}/time/{entry_id}` |
-| Bildirimler | `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all` |
+| Bildirimler | `GET /notifications` (sayfalı), `GET /notifications/unread-count`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all` |
 | Yol haritası | `GET/POST /projects/{id}/milestones`, `PATCH/DELETE /projects/{id}/milestones/{milestone_id}` |
 | Sürümler | `GET/POST /projects/{id}/releases`, `PATCH/DELETE /projects/{id}/releases/{release_id}` |
 | Kararlar (ADR) | `GET/POST /projects/{id}/decisions`, `GET/PATCH/DELETE /projects/{id}/decisions/{decision_id}` |
 | Yorumlar | `GET/POST /tasks/{id}/comments`, `DELETE /comments/{id}` |
-| Aktivite | `GET /projects/{id}/activity` |
+| Aktivite | `GET /projects/{id}/activity` (sayfalı) |
 | Bağlantılar | `GET/POST /projects/{id}/links`, `PATCH/DELETE /projects/{id}/links/{link_id}` |
 | Notlar | `GET/POST /projects/{id}/notes`, `PATCH/DELETE /projects/{id}/notes/{note_id}` |
-| İzleme | `GET/POST /projects/{id}/services`, `PATCH/DELETE /services/{id}`, `POST /services/{id}/check`, `GET /services/{id}/checks`, `GET /services/{id}/history?hours=24` |
+| İzleme | `GET/POST /projects/{id}/services`, `PATCH/DELETE /services/{id}`, `POST /services/{id}/check`, `GET /services/{id}/checks` (sayfalı), `GET /services/{id}/history?hours=24` |
 | Panel | `GET /dashboard/overview?project_id=` |
 | Telegram | `GET/PATCH/DELETE /telegram`, `POST /telegram/link-code` |
+
+Liste uç noktaları (görevler, aktivite, bildirimler, servis kontrolleri) sayfalıdır: yanıt `{items, next_cursor, total}`; sonraki sayfa için `?cursor=<next_cursor>` gönderilir, `limit` en fazla 200. `total` yalnızca ilk sayfada döner. Görev listesinde `status` birden çok kez verilebilir; `q` başlık ve açıklamada arar, `12` / `#12` / `PROJE-12` biçimleri görev numarasıyla da eşleşir.
 
 Kimlik doğrulama: `Authorization: Bearer <token>` (12 saat geçerli).
 
@@ -192,12 +198,27 @@ sürüm kayıtları, görev bağımlılığı (döngü koruması dahil), checkli
 bildirimler (bahsetme/atama) ve okundu akışı.
 Testler ayrı bir SQLite dosyası (`.test-artifacts/`) kullanır; `seed` ve izleme döngüsü kapalıdır.
 
+### CI
+
+Her PR'da ve `master`'a her push'ta GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
+üç işi paralel çalıştırır:
+
+| İş | Adımlar |
+| --- | --- |
+| Backend | `uv sync --locked` → `ruff check` → `ruff format --check` → `pytest` |
+| Migration'lar (PostgreSQL) | PostgreSQL 16 servisi → `alembic upgrade head` → `check` → `downgrade base` → `upgrade head` → `pytest tests/test_migrations.py` |
+| Frontend | `npm ci` → `tsc --noEmit` → `vite build` |
+
+PR açmadan önce aynı kontrolleri yerelde çalıştırmak için: `npm run lint`, `npm test`,
+`cd backend && uv run ruff format --check .` ve `npm run build`.
+
 ## Notlar
 
 - Zaman damgaları UTC'dir; arayüz `lib/utils.ts` içindeki `parseApiDate` ile yerel saate çevirir.
-- Şema oluşturma `SQLModel.metadata.create_all` ile yapılır; var olan veritabanlarına eklenen
-  kolonlar `db/migrations.py` içindeki tek seferlik `ALTER TABLE` adımıyla tamamlanır. Faz 2'de
-  Alembic'e geçilecek.
+- Şema Alembic ile yönetilir (`backend/migrations/`); uygulama açılışta `upgrade head` çalıştırır.
+  Alembic öncesi (`create_all` ile kurulmuş) veritabanları ilk açılışta veri kaybı olmadan
+  sürüme bağlanır. Model değiştirince `npm run db:revision -- "açıklama"` ile revizyon üretip
+  dosyayı gözden geçirin; unutulan revizyonu `tests/test_migrations.py` yakalar.
 - JWT `localStorage`'da tutulur; üretim öncesi httpOnly cookie + refresh token önerilir.
 - Zamanlanmış izleme döngüsü uygulama süreci içinde çalışır (tek instance varsayımı).
 - Telegram botu da API süreci içinde long-polling yapar: aynı token ile yalnızca tek bir API

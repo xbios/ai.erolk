@@ -48,6 +48,8 @@ export function NotificationBell() {
   const { data: items = [], isLoading } = useQuery({
     queryKey: queryKeys.notifications,
     queryFn: () => api.notifications.list({ limit: 20 }),
+    // Zil yalnızca son 20 bildirimi gösterir; liste sayfalı olsa da ilk sayfa yeterli.
+    select: (page) => page.items,
     enabled: open,
     refetchInterval: open ? 30_000 : false,
   });

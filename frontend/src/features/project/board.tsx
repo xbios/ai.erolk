@@ -1,30 +1,43 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type InfiniteData,
+  useInfiniteQuery,
+  useIsFetching,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Flag, ListChecks, Lock, MessageSquare, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../../components/ui/button";
+import { LoadMore } from "../../components/ui/load-more";
 import { Avatar, Skeleton } from "../../components/ui/misc";
 import { LabelChip } from "../../components/badges";
 import { api } from "../../lib/api";
 import { queryKeys } from "../../lib/query";
-import type { Task, TaskStatus } from "../../lib/types";
+import type { Page, Task, TaskStatus } from "../../lib/types";
 import {
   PRIORITY_META,
   STATUS_META,
   TASK_STATUSES,
   cn,
   errorMessage,
+  flattenPages,
+  formatDate,
+  formatDateTime,
   formatDueDate,
+  taskCode,
 } from "../../lib/utils";
 
 function TaskCard({
   task,
+  projectKey,
   onOpen,
   onDragStart,
 }: {
   task: Task;
+  projectKey: string;
   onOpen: (task: Task) => void;
-  onDragStart: (taskId: number) => void;
+  onDragStart: (task: Task) => void;
 }) {
   const due = formatDueDate(task.due_date);
   const priority = PRIORITY_META[task.priority];
@@ -33,10 +46,17 @@ function TaskCard({
   return (
     <article
       draggable
-      onDragStart={() => onDragStart(task.id)}
+      onDragStart={() => onDragStart(task)}
       onClick={() => onOpen(task)}
       className="group cursor-pointer rounded-lg border border-slate-200 bg-white p-3 shadow-sm shadow-slate-200/50 transition hover:border-indigo-200 hover:shadow-md hover:shadow-indigo-100/50 active:cursor-grabbing"
     >
+      <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px] text-slate-400">
+        <span className="font-mono font-medium tabular-nums">{taskCode(projectKey, task.number)}</span>
+        <time dateTime={task.created_at} title={`İstem zamanı: ${formatDateTime(task.created_at)}`}>
+          {formatDate(task.created_at, "d MMM HH:mm")}
+        </time>
+      </div>
+
       {task.labels.length > 0 ? (
         <div className="mb-2 flex flex-wrap gap-1">
           {task.labels.slice(0, 3).map((label) => (
@@ -80,7 +100,7 @@ function TaskCard({
               className="flex items-center gap-0.5 text-[10px] font-medium text-amber-600"
               title={`Engel: ${task.blocked_by
                 .filter((blocker) => blocker.status !== "done")
-                .map((blocker) => blocker.title)
+                .map((blocker) => `${taskCode(projectKey, blocker.number)} ${blocker.title}`)
                 .join(", ")}`}
             >
               <Lock className="h-3 w-3" />
@@ -117,50 +137,196 @@ function TaskCard({
   );
 }
 
+type ColumnData = InfiniteData<Page<Task>, string | null>;
+
+/** Kolon başına yüklenen sayfa boyutu. */
+const COLUMN_PAGE_SIZE = 50;
+
+function BoardColumn({
+  projectId,
+  projectKey,
+  status,
+  isOver,
+  onOpenTask,
+  onCreateTask,
+  onDragStart,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+}: {
+  projectId: number;
+  projectKey: string;
+  status: TaskStatus;
+  isOver: boolean;
+  onOpenTask: (task: Task) => void;
+  onCreateTask: (status: TaskStatus) => void;
+  onDragStart: (task: Task) => void;
+  onDragOver: () => void;
+  onDragLeave: () => void;
+  onDrop: () => void;
+}) {
+  const meta = STATUS_META[status];
+  const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery({
+    queryKey: queryKeys.taskColumn(projectId, status),
+    queryFn: ({ pageParam }) =>
+      api.tasks.list(projectId, { status, limit: COLUMN_PAGE_SIZE, cursor: pageParam }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.next_cursor,
+  });
+  const tasks = flattenPages(data?.pages);
+  // `total` yalnızca ilk sayfada döner; yoksa yüklenen kadarını göster.
+  const total = data?.pages[0]?.total ?? tasks.length;
+
+  return (
+    <section
+      onDragOver={(event) => {
+        event.preventDefault();
+        onDragOver();
+      }}
+      onDragLeave={onDragLeave}
+      onDrop={(event) => {
+        event.preventDefault();
+        onDrop();
+      }}
+      className={cn(
+        "flex h-[calc(100vh-20rem)] min-h-72 w-72 shrink-0 flex-col rounded-xl border border-transparent bg-slate-100/70 transition-colors",
+        isOver && "border-indigo-300 bg-indigo-50/60",
+      )}
+    >
+      <header className="flex items-center gap-2 px-3 py-2.5">
+        <span className={cn("h-2 w-2 rounded-full", meta.dot)} />
+        <h3 className="text-xs font-semibold text-slate-700">{meta.label}</h3>
+        <span
+          className="rounded-full bg-white px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-slate-500"
+          title={
+            tasks.length < total ? `${tasks.length} / ${total} görev yüklendi` : `${total} görev`
+          }
+        >
+          {total.toLocaleString("tr-TR")}
+        </span>
+        <button
+          type="button"
+          onClick={() => onCreateTask(status)}
+          className="ml-auto rounded-md p-1 text-slate-400 transition-colors hover:bg-white hover:text-indigo-600"
+          title={`${meta.label} kolonuna görev ekle`}
+        >
+          <Plus className="h-4 w-4" />
+        </button>
+      </header>
+
+      <div className="scrollbar-thin flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-3">
+        {isLoading ? (
+          <>
+            <Skeleton className="h-24" />
+            <Skeleton className="h-24" />
+          </>
+        ) : (
+          tasks.map((task) => (
+            <TaskCard
+              key={task.id}
+              task={task}
+              projectKey={projectKey}
+              onOpen={onOpenTask}
+              onDragStart={onDragStart}
+            />
+          ))
+        )}
+
+        {!isLoading && tasks.length === 0 ? (
+          <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-slate-300/70 py-6 text-[11px] text-slate-400">
+            Görev yok
+          </div>
+        ) : null}
+
+        <LoadMore
+          hasMore={hasNextPage}
+          loading={isFetchingNextPage}
+          onLoad={() => void fetchNextPage()}
+          remaining={total - tasks.length}
+        />
+      </div>
+    </section>
+  );
+}
+
+/** Kolon önbelleğini günceller: ilk sayfanın `total`'ı ve sayfa öğeleri. */
+function updateColumn(
+  data: ColumnData | undefined,
+  change: (pages: Page<Task>[]) => Page<Task>[],
+  totalDelta: number,
+): ColumnData | undefined {
+  if (!data) return data;
+  const pages = change(data.pages).map((page, index) =>
+    index === 0 && page.total !== null ? { ...page, total: page.total + totalDelta } : page,
+  );
+  return { ...data, pages };
+}
+
 export function BoardView({
   projectId,
+  projectKey,
   onOpenTask,
   onCreateTask,
 }: {
   projectId: number;
+  projectKey: string;
   onOpenTask: (task: Task) => void;
   onCreateTask: (status: TaskStatus) => void;
 }) {
   const queryClient = useQueryClient();
-  const [draggingId, setDraggingId] = useState<number | null>(null);
+  const [dragging, setDragging] = useState<Task | null>(null);
   const [overColumn, setOverColumn] = useState<TaskStatus | null>(null);
-
-  const { data: tasks = [], isLoading, isFetching, refetch } = useQuery({
-    queryKey: queryKeys.tasks(projectId),
-    queryFn: () => api.tasks.list(projectId),
-  });
+  const isFetching = useIsFetching({ queryKey: ["tasks", projectId] }) > 0;
 
   const move = useMutation({
-    mutationFn: ({ taskId, status }: { taskId: number; status: TaskStatus }) =>
-      api.tasks.move(taskId, { status, position: 999 }),
-    onMutate: async ({ taskId, status }) => {
-      await queryClient.cancelQueries({ queryKey: queryKeys.tasks(projectId) });
-      const previous = queryClient.getQueryData<Task[]>(queryKeys.tasks(projectId));
-      if (previous) {
-        queryClient.setQueryData<Task[]>(
-          queryKeys.tasks(projectId),
-          previous.map((task) =>
-            task.id === taskId
-              ? {
-                  ...task,
-                  status,
-                  completed_at:
-                    status === "done" ? new Date().toISOString() : task.completed_at,
-                }
-              : task,
-          ),
-        );
-      }
-      return { previous };
+    mutationFn: ({ task, status }: { task: Task; status: TaskStatus }) =>
+      api.tasks.move(task.id, { status, position: 999 }),
+    onMutate: async ({ task, status }) => {
+      const sourceKey = queryKeys.taskColumn(projectId, task.status);
+      const targetKey = queryKeys.taskColumn(projectId, status);
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: sourceKey }),
+        queryClient.cancelQueries({ queryKey: targetKey }),
+      ]);
+      const previousSource = queryClient.getQueryData<ColumnData>(sourceKey);
+      const previousTarget = queryClient.getQueryData<ColumnData>(targetKey);
+
+      queryClient.setQueryData<ColumnData>(sourceKey, (data) =>
+        updateColumn(
+          data,
+          (pages) =>
+            pages.map((page) => ({
+              ...page,
+              items: page.items.filter((item) => item.id !== task.id),
+            })),
+          -1,
+        ),
+      );
+
+      // Görev kolonun sonuna gider (position: 999). Kolonun tamamı yüklüyse sona eklenir;
+      // değilse yalnızca sayaç artar, kart sayfalar yüklendikçe yerinde görünür.
+      const moved: Task = {
+        ...task,
+        status,
+        completed_at: status === "done" ? new Date().toISOString() : task.completed_at,
+      };
+      queryClient.setQueryData<ColumnData>(targetKey, (data) =>
+        updateColumn(
+          data,
+          (pages) => {
+            const last = pages.at(-1);
+            if (!last || last.next_cursor !== null) return pages;
+            return [...pages.slice(0, -1), { ...last, items: [...last.items, moved] }];
+          },
+          1,
+        ),
+      );
+      return { sourceKey, targetKey, previousSource, previousTarget };
     },
     onError: (error, _variables, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(queryKeys.tasks(projectId), context.previous);
+      if (context) {
+        queryClient.setQueryData(context.sourceKey, context.previousSource);
+        queryClient.setQueryData(context.targetKey, context.previousTarget);
       }
       toast.error(errorMessage(error));
     },
@@ -172,33 +338,19 @@ export function BoardView({
   });
 
   function handleDrop(status: TaskStatus) {
-    if (draggingId !== null) {
-      const task = tasks.find((item) => item.id === draggingId);
-      if (task && task.status !== status) {
-        move.mutate({ taskId: draggingId, status });
-      }
+    if (dragging && dragging.status !== status) {
+      move.mutate({ task: dragging, status });
     }
-    setDraggingId(null);
+    setDragging(null);
     setOverColumn(null);
   }
 
   async function handleRefresh() {
-    const result = await refetch();
-    if (result.isError) toast.error(errorMessage(result.error));
-  }
-
-  if (isLoading) {
-    return (
-      <div className="flex gap-4 overflow-x-auto pb-4">
-        {TASK_STATUSES.map((status) => (
-          <div key={status} className="w-72 shrink-0 space-y-2">
-            <Skeleton className="h-9" />
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
-          </div>
-        ))}
-      </div>
-    );
+    try {
+      await queryClient.refetchQueries({ queryKey: ["tasks", projectId] }, { throwOnError: true });
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
   }
 
   return (
@@ -217,65 +369,21 @@ export function BoardView({
         </Button>
       </div>
       <div className="flex gap-4 overflow-x-auto pb-4">
-        {TASK_STATUSES.map((status) => {
-          const columnTasks = tasks
-            .filter((task) => task.status === status)
-            .sort((a, b) => a.position - b.position);
-          const meta = STATUS_META[status];
-          const isOver = overColumn === status;
-
-          return (
-            <section
-              key={status}
-              onDragOver={(event) => {
-                event.preventDefault();
-                setOverColumn(status);
-              }}
-              onDragLeave={() => setOverColumn((current) => (current === status ? null : current))}
-              onDrop={(event) => {
-                event.preventDefault();
-                handleDrop(status);
-              }}
-              className={cn(
-                "flex h-[calc(100vh-20rem)] min-h-72 w-72 shrink-0 flex-col rounded-xl border border-transparent bg-slate-100/70 transition-colors",
-                isOver && "border-indigo-300 bg-indigo-50/60",
-              )}
-            >
-              <header className="flex items-center gap-2 px-3 py-2.5">
-                <span className={cn("h-2 w-2 rounded-full", meta.dot)} />
-                <h3 className="text-xs font-semibold text-slate-700">{meta.label}</h3>
-                <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
-                  {columnTasks.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onCreateTask(status)}
-                  className="ml-auto rounded-md p-1 text-slate-400 transition-colors hover:bg-white hover:text-indigo-600"
-                  title={`${meta.label} kolonuna görev ekle`}
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
-              </header>
-
-              <div className="scrollbar-thin flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-3">
-                {columnTasks.map((task) => (
-                  <TaskCard
-                    key={task.id}
-                    task={task}
-                    onOpen={onOpenTask}
-                    onDragStart={(id) => setDraggingId(id)}
-                  />
-                ))}
-
-                {columnTasks.length === 0 ? (
-                  <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-slate-300/70 py-6 text-[11px] text-slate-400">
-                    Görev yok
-                  </div>
-                ) : null}
-              </div>
-            </section>
-          );
-        })}
+        {TASK_STATUSES.map((status) => (
+          <BoardColumn
+            key={status}
+            projectId={projectId}
+            projectKey={projectKey}
+            status={status}
+            isOver={overColumn === status}
+            onOpenTask={onOpenTask}
+            onCreateTask={onCreateTask}
+            onDragStart={setDragging}
+            onDragOver={() => setOverColumn(status)}
+            onDragLeave={() => setOverColumn((current) => (current === status ? null : current))}
+            onDrop={() => handleDrop(status)}
+          />
+        ))}
       </div>
     </div>
   );

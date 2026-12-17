@@ -7,6 +7,16 @@
  */
 
 export type Role = "owner" | "admin" | "member" | "viewer";
+
+/**
+ * İmleçli sayfa. `next_cursor` doluysa aynı istek `cursor` ile tekrarlanarak sonraki sayfa
+ * alınır. `total` yalnızca görev listesinde ve ilk sayfada döner.
+ */
+export interface Page<T> {
+  items: T[];
+  next_cursor: string | null;
+  total: number | null;
+}
 export type ProjectStatus = "active" | "archived";
 export type TaskStatus = "backlog" | "todo" | "in_progress" | "in_review" | "done";
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
@@ -203,6 +213,7 @@ export interface DecisionUpdate extends Partial<Omit<DecisionInput, "supersedes_
 
 export interface TaskBrief {
   id: number;
+  number: number;
   title: string;
   status: TaskStatus;
 }
@@ -235,6 +246,8 @@ export interface TimeEntryInput {
 export interface Task {
   id: number;
   project_id: number;
+  /** Proje içindeki sıra numarası; `PROJE-12` biçiminde gösterilir. */
+  number: number;
   title: string;
   description: string;
   status: TaskStatus;

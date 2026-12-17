@@ -292,13 +292,18 @@ export function ProjectPage() {
       {tab === "board" ? (
         <BoardView
           projectId={project.id}
+          projectKey={project.key}
           onOpenTask={(task) => setSelectedTaskId(task.id)}
           onCreateTask={openCreate}
         />
       ) : null}
 
       {tab === "list" ? (
-        <TaskListView projectId={project.id} onOpenTask={(task) => setSelectedTaskId(task.id)} />
+        <TaskListView
+          projectId={project.id}
+          projectKey={project.key}
+          onOpenTask={(task) => setSelectedTaskId(task.id)}
+        />
       ) : null}
 
       {tab === "notes" ? (
@@ -336,6 +341,7 @@ export function ProjectPage() {
       <TaskDrawer
         taskId={selectedTaskId}
         projectId={project.id}
+        projectKey={project.key}
         canManage={canManage}
         onClose={() => setSelectedTaskId(null)}
         onEdit={(task) => {

@@ -86,7 +86,12 @@ Tasarım ilkeleri:
 
 - **uv** (Python bağımlılık/venv), **npm** (frontend), **concurrently** (tek komutla dev).
 - Docker Compose: yalnızca PostgreSQL için opsiyonel profil (üretim konteynerleştirmesi Faz 3).
-- CI önerisi: GitHub Actions → `ruff` + `pytest` + `tsc --noEmit` + `vite build` (Faz 2).
+- CI: GitHub Actions (`.github/workflows/ci.yml`) — her PR ve `master` push'unda iki paralel iş:
+  backend (`ruff check` + `ruff format --check` + `pytest`, `uv sync --locked`) ve
+  frontend (`npm ci` + `tsc --noEmit` + `vite build`). Üçüncü iş PostgreSQL 16 servisiyle
+  migration'ları doğrular (`alembic upgrade head` → `check` → `downgrade base` → `upgrade head`
+  ve `tests/test_migrations.py`).
+- Şema: Alembic (`backend/migrations/`); uygulama açılışta `upgrade head` çalıştırır.
 
 ---
 
@@ -146,9 +151,9 @@ User ──< ProjectMember >── Project ──< Task ──< Comment
 | Tablo | Alanlar (özet) |
 |---|---|
 | `user` | email (unique), full_name, hashed_password, is_active |
-| `project` | key (unique, 2-10 karakter), name, description, status, owner_id, last_decision_number |
+| `project` | key (unique, 2-10 karakter), name, description, status, owner_id, last_decision_number, last_task_number |
 | `projectmember` | project_id + user_id (unique), role: owner/admin/member/viewer |
-| `task` | title, description, status, priority, assignee_id, milestone_id, created_by_id, due_date, estimate_hours, position, completed_at |
+| `task` | number (proje içi, `(project_id, number)` unique), title, description, status, priority, assignee_id, milestone_id, created_by_id, due_date, estimate_hours, position, completed_at |
 | `label` / `tasklabel` | proje bazlı etiket, görev-etiket bağlantısı |
 | `milestone` | title, description, due_date, completed_at |
 | `release` | version, environment, status, commit_ref, notes, deployed_at, created_by_id |
@@ -189,21 +194,23 @@ Tümü `/api` altında; şema `/api/openapi.json`, doküman `/api/docs`.
 | Projeler | `GET/POST /projects`, `GET/PATCH/DELETE /projects/{id}` |
 | Üyeler | `GET /projects/{id}/members`, `POST /projects/{id}/members`, `PATCH/DELETE /projects/{id}/members/{user_id}` |
 | Etiketler | `GET/POST /projects/{id}/labels` |
-| Görevler | `GET/POST /projects/{id}/tasks`, `GET/PATCH/DELETE /tasks/{id}`, `PATCH /tasks/{id}/move` |
+| Görevler | `GET/POST /projects/{id}/tasks` (sayfalı), `GET/PATCH/DELETE /tasks/{id}`, `PATCH /tasks/{id}/move` |
 | Bağımlılık | `POST /tasks/{id}/dependencies`, `DELETE /tasks/{id}/dependencies/{blocker_id}` |
 | Checklist | `POST /tasks/{id}/checklist`, `PATCH/DELETE /tasks/{id}/checklist/{item_id}` |
 | Süre | `GET/POST /tasks/{id}/time`, `DELETE /tasks/{id}/time/{entry_id}` |
-| Bildirimler | `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all` |
+| Bildirimler | `GET /notifications` (sayfalı), `GET /notifications/unread-count`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all` |
 | Yol haritası | `GET/POST /projects/{id}/milestones`, `PATCH/DELETE /projects/{id}/milestones/{milestone_id}` |
 | Sürümler | `GET/POST /projects/{id}/releases`, `PATCH/DELETE /projects/{id}/releases/{release_id}` |
 | Kararlar (ADR) | `GET/POST /projects/{id}/decisions`, `GET/PATCH/DELETE /projects/{id}/decisions/{decision_id}` |
 | Yorumlar | `GET/POST /tasks/{id}/comments`, `DELETE /comments/{id}` |
-| Aktivite | `GET /projects/{id}/activity` |
+| Aktivite | `GET /projects/{id}/activity` (sayfalı) |
 | Bağlantılar | `GET/POST /projects/{id}/links`, `PATCH/DELETE /projects/{id}/links/{link_id}` |
 | Notlar | `GET/POST /projects/{id}/notes`, `PATCH/DELETE /projects/{id}/notes/{note_id}` |
-| İzleme | `GET/POST /projects/{id}/services`, `PATCH/DELETE /services/{id}`, `POST /services/{id}/check`, `GET /services/{id}/checks`, `GET /services/{id}/history`, `GET /services` |
+| İzleme | `GET/POST /projects/{id}/services`, `PATCH/DELETE /services/{id}`, `POST /services/{id}/check`, `GET /services/{id}/checks` (sayfalı), `GET /services/{id}/history`, `GET /services` |
 | Panel | `GET /dashboard/overview?project_id=` |
 | Telegram | `GET/PATCH/DELETE /telegram`, `POST /telegram/link-code` |
+
+Liste uç noktaları (görevler, aktivite, bildirimler, servis kontrolleri) sayfalıdır: yanıt `{items, next_cursor, total}`; sonraki sayfa için `?cursor=<next_cursor>` gönderilir, `limit` en fazla 200. `total` yalnızca ilk sayfada döner. Görev listesinde `status` birden çok kez verilebilir; `q` başlık ve açıklamada arar, `12` / `#12` / `PROJE-12` biçimleri görev numarasıyla da eşleşir.
 
 Kimlik doğrulama: `Authorization: Bearer <token>` (12 saat).
 
@@ -249,9 +256,9 @@ sürüm kaydı, görev bağımlılığı, checklist ve süre takibi.
 **Faz 2 — Ürünleşme (devam ediyor).**
 Tamamlanan: `⌘K` komut paleti · uygulama içi bildirimler (bahsetme/atama/yorum) · milestone +
 burndown · sürüm kaydı · görev bağımlılığı · checklist ve süre takibi · Telegram botu ·
-mimari karar kayıtları (ADR).
-Kalan: dosya eki · sprint kapasitesi/velocity · Alembic migration'ları · rol bazlı ince yetkiler ·
-sayfalama · N+1 sorgu optimizasyonu · CI.
+mimari karar kayıtları (ADR) · CI (GitHub Actions) · Alembic migration'ları ·
+imleçli sayfalama (pano kolon başına 50 görev) · görev listesinde N+1 sorgu giderildi.
+Kalan: dosya eki · sprint kapasitesi/velocity · rol bazlı ince yetkiler.
 
 **Faz 3 — Ölçek ve operasyon.**
 PostgreSQL + Redis · arka plan iş kuyruğu (Celery/ARQ) · uptime SLA + webhook ·
@@ -264,15 +271,20 @@ denetim dışa aktarma · çok kiracılı yapı · gözlemlenebilirlik (OpenTele
 | Karar | Ödünleşim | Faz 2 notu |
 |---|---|---|
 | JWT `localStorage`'da | Basit; XSS'e karşı httpOnly cookie kadar güçlü değil | Refresh token + httpOnly cookie |
-| `create_all` ile şema | Hızlı başlangıç; geri alınabilir migration yok | Yeni kolonlar `ensure_legacy_columns` ile ekleniyor; Alembic'e geçiş |
+| Alembic, açılışta `upgrade head` | Ayrı bir deploy adımı gerekmez; tek instance varsayımıyla uyumlu. Çok instance'ta migration ayrı adım olmalı | 0001 başlangıç revizyonu Alembic öncesi (`create_all`) veritabanlarını da aynı şemaya getirir; yeni şema değişikliği = yeni revizyon (`test_migrations_match_models` unutulanı yakalar) |
+| Başlangıç revizyonu donduruldu | Eski `ensure_legacy_columns` mantığı 0001'in içine taşındı; uygulama kodu değişse de eski veritabanı geçişi bozulmaz | — |
 | Senkron SQLModel | Yeterli trafik için basit; async I/O yok | Gerekirse `AsyncSession` |
-| Görev listesi N+1 sorgu | Küçük veri setinde yeterli, kod okunabilir | `selectinload` optimizasyonu |
+| İmleçli (keyset) sayfalama | Sayfa derinliğinden bağımsız hız; araya eklenen/silinen kayıt sayfaları kaydırmaz. Belirli bir sayfaya atlanamaz, yalnızca "daha fazla yükle" | İmleç opak (base64 JSON); sıralama görevlerde `(position, id)`, akışlarda `(created_at, id)` azalan |
+| `total` yalnızca ilk sayfada | Sonraki sayfalarda `COUNT` maliyeti yok; istemci ilk sayfadaki sayıyı tutar | — |
+| Pano kolon başına sayfalı | Her durum kolonu kendi 50'lik sayfasını yükler; eski 300 görev sınırı sessizce görev gizliyordu | Kolon içi sürükle-bırak sıralaması |
+| Görev okumada toplu yükleme (`tasks_to_read`) | Sayfa boyutundan bağımsız sabit sorgu sayısı (≈9); kod tek görev yolundan biraz daha uzun | — |
 | Zamanlayıcı uygulama içinde | Ek servis yok; tek instance varsayımı | ARQ/Celery worker |
 | Telegram long-polling (uygulama içinde) | Public URL/webhook gerekmez; tek instance, bildirimler ≤5 sn gecikmeli | Ölçekte webhook + kuyruk |
 | Telegram teslimi imleçle | `notification` tablosuna dokunmaz, yeniden başlatmada kayıp yok | — |
 | Demo seed varsayılan açık | İlk deneyim hızlı | `SEED_DEMO_DATA=false` |
 | Etiketler proje bazlı | Basit ve yeterli | Global etiket havuzu |
 | ADR numarası proje sayacından (`last_decision_number`) | Silinen kararın numarası tekrar verilmez; projeye bir kolon eklendi | — |
+| Görev numarası proje sayacından (`last_task_number`) | Pano/liste ve Telegram `PROJE-12` gösterir; silinen numara tekrar verilmez; eski görevler migration'da oluşturulma sırasına göre numaralanır. Bot eski `/gorev 57` (kayıt kimliği) biçimini de kabul eder | — |
 | ADR'de `superseded` yalnızca bağlantıyla | Yerine geçen karar kabul edilmiş olmalı → zincirde döngü oluşamaz; bağlanmış karar silinemez (409) | Karar ↔ görev bağlantısı |
 | ADR kabul bildirimi tüm üyelere | Nadir ve önemli olay; Telegram'a da düşer | Bildirim tercihleri |
 

@@ -1,6 +1,7 @@
 """Görev, yorum ve pano sıralaması testleri."""
 
 from datetime import date, timedelta
+from uuid import uuid4
 
 
 def _create_task(client, headers, project_id, **overrides):
@@ -30,14 +31,14 @@ def test_task_lifecycle(client, auth, project):
     second = _create_task(client, headers, project["id"], title="İkinci görev")
     assert second["position"] == 1
 
-    listing = client.get(f"/api/projects/{project['id']}/tasks", headers=headers).json()
+    listing = client.get(f"/api/projects/{project['id']}/tasks", headers=headers).json()["items"]
     assert len(listing) == 2
 
     filtered = client.get(
         f"/api/projects/{project['id']}/tasks",
         params={"status": "todo", "q": "kritik"},
         headers=headers,
-    ).json()
+    ).json()["items"]
     assert len(filtered) == 1
     assert filtered[0]["id"] == task["id"]
 
@@ -61,7 +62,9 @@ def test_task_lifecycle(client, auth, project):
     assert done.status_code == 200
     assert done.json()["completed_at"] is not None
 
-    activity = client.get(f"/api/projects/{project['id']}/activity", headers=headers).json()
+    activity = client.get(f"/api/projects/{project['id']}/activity", headers=headers).json()[
+        "items"
+    ]
     actions = [item["action"] for item in activity]
     assert actions.count("task.created") >= 2
     assert "task.status_changed" in actions
@@ -110,3 +113,65 @@ def test_task_delete(client, auth, project):
     task = _create_task(client, headers, project["id"])
     assert client.delete(f"/api/tasks/{task['id']}", headers=headers).status_code == 204
     assert client.get(f"/api/tasks/{task['id']}", headers=headers).status_code == 404
+
+
+def test_task_numbers_are_per_project(client, auth, project):
+    headers, _ = auth
+    other = client.post(
+        "/api/projects",
+        json={"name": "Diğer proje", "key": f"N{uuid4().hex[:5].upper()}"},
+        headers=headers,
+    )
+    assert other.status_code == 201, other.text
+    other_id = other.json()["id"]
+
+    first = _create_task(client, headers, project["id"], title="Birinci")
+    second = _create_task(client, headers, project["id"], title="İkinci")
+    foreign = _create_task(client, headers, other_id, title="Başka projede")
+    assert (first["number"], second["number"], foreign["number"]) == (1, 2, 1)
+
+    # Silinen görevin numarası tekrar verilmez.
+    assert client.delete(f"/api/tasks/{second['id']}", headers=headers).status_code == 204
+    third = _create_task(client, headers, project["id"], title="Üçüncü")
+    assert third["number"] == 3
+
+    # Durum değişikliği numarayı etkilemez.
+    moved = client.patch(
+        f"/api/tasks/{first['id']}/move", json={"status": "done", "position": 0}, headers=headers
+    ).json()
+    assert moved["number"] == 1
+
+
+def test_legacy_tasks_get_numbered_by_creation_order():
+    from sqlalchemy import create_engine, inspect, text
+
+    from app.db.upgrade import current_revision, head_revision, upgrade_database
+
+    engine = create_engine("sqlite://")
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE project (id INTEGER PRIMARY KEY)"))
+        connection.execute(
+            text("CREATE TABLE task (id INTEGER PRIMARY KEY, project_id INTEGER, created_at TEXT)")
+        )
+        connection.execute(text("INSERT INTO project (id) VALUES (1), (2)"))
+        connection.execute(
+            text(
+                "INSERT INTO task (id, project_id, created_at) VALUES "
+                "(10, 1, '2026-01-03'), (11, 2, '2026-01-01'), (12, 1, '2026-01-01'), "
+                "(13, 1, '2026-01-02')"
+            )
+        )
+
+    upgrade_database(engine)
+
+    with engine.connect() as connection:
+        numbers = dict(connection.execute(text("SELECT id, number FROM task")).all())
+        counters = dict(connection.execute(text("SELECT id, last_task_number FROM project")).all())
+        revision = current_revision(connection)
+    assert revision == head_revision()
+    assert numbers == {12: 1, 13: 2, 10: 3, 11: 1}
+    assert counters == {1: 3, 2: 1}
+    # 0001 benzersiz index olarak ekler, 0002 modeldeki gibi unique constraint'e çevirir.
+    constraints = {item["name"] for item in inspect(engine).get_unique_constraints("task")}
+    assert "uq_task_number" in constraints
+    engine.dispose()

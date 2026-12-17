@@ -69,7 +69,7 @@ kullanılıyor. Ölçek gerekirse ARQ/Celery'ye taşınacak.
 
 ## Bilinen ödünleşimler
 - JWT `localStorage` içinde; üretimde httpOnly cookie + refresh token gerekli.
-- Şema `create_all` ile kuruluyor; Faz 2'de Alembic'e geçilecek.
+- Şema Alembic migration'larıyla yönetiliyor; açılışta `upgrade head` çalışır.
 - Görev listesinde N+1 sorgu var; veri büyüdüğünde `selectinload` eklenecek.
 """
 
@@ -404,6 +404,7 @@ def seed_demo_data() -> None:
         ):
             task = Task(
                 project_id=platform.id or 0,
+                number=index + 1,
                 title=title,
                 description=f"{title} için kabul kriterleri ve teknik notlar burada yer alacak.",
                 status=status,
@@ -431,6 +432,7 @@ def seed_demo_data() -> None:
             session.add(
                 Task(
                     project_id=mobile.id or 0,
+                    number=index + 1,
                     title=title,
                     description=f"{title} — mobil istemci kapsamı.",
                     status=status,
@@ -445,6 +447,10 @@ def seed_demo_data() -> None:
                     updated_at=now - timedelta(days=1),
                 )
             )
+        platform.last_task_number = len(task_specs)
+        mobile.last_task_number = len(mobile_tasks)
+        session.add(platform)
+        session.add(mobile)
 
         session.commit()
 
