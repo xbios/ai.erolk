@@ -164,10 +164,24 @@ export interface Release {
   deployed_at: string | null;
   /** Production deploy'undan kısa süre sonra bir servis düştü. */
   rollback_candidate: boolean;
+  /** Sürüme bağlı görevler: toplam ve tamamlanan. */
+  task_count: number;
+  done_task_count: number;
   /** Bu sürümü şüpheli gösteren olay görevleri. */
   incidents: TaskBrief[];
   created_by: UserBrief | null;
   created_at: string;
+}
+
+export interface ReleaseCollectResult {
+  added: number;
+  since: string | null;
+  release: Release;
+}
+
+export interface ReleaseChangelog {
+  markdown: string;
+  task_count: number;
 }
 
 export interface ReleaseBrief {
@@ -270,6 +284,8 @@ export interface Task {
   assignee: UserBrief | null;
   created_by: UserBrief | null;
   milestone: MilestoneBrief | null;
+  /** Görevin çıktığı sürüm (tek sürüm). */
+  release: ReleaseBrief | null;
   blocked_by: TaskBrief[];
   is_blocked: boolean;
   checklist: ChecklistItem[];
@@ -406,6 +422,7 @@ export interface TaskInput {
   priority?: TaskPriority;
   assignee_id?: number | null;
   milestone_id?: number | null;
+  release_id?: number | null;
   due_date?: string | null;
   estimate_hours?: number | null;
   label_ids?: number[];

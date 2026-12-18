@@ -11,7 +11,15 @@ import { Field, Input, Select, Textarea } from "./ui/form";
 import { api } from "../lib/api";
 import { queryKeys } from "../lib/query";
 import type { Task, TaskInput, TaskStatus } from "../lib/types";
-import { PRIORITY_META, STATUS_META, TASK_PRIORITIES, TASK_STATUSES, cn, errorMessage } from "../lib/utils";
+import {
+  PRIORITY_META,
+  RELEASE_ENV_META,
+  STATUS_META,
+  TASK_PRIORITIES,
+  TASK_STATUSES,
+  cn,
+  errorMessage,
+} from "../lib/utils";
 
 const schema = z.object({
   title: z.string().min(2, "Başlık en az 2 karakter olmalı").max(240),
@@ -20,6 +28,7 @@ const schema = z.object({
   priority: z.enum(TASK_PRIORITIES),
   assignee_id: z.string(),
   milestone_id: z.string(),
+  release_id: z.string(),
   due_date: z.string(),
   estimate_hours: z.string(),
 });
@@ -54,6 +63,12 @@ export function TaskDialog({
     enabled: open,
   });
 
+  const { data: releases = [] } = useQuery({
+    queryKey: queryKeys.releases(projectId),
+    queryFn: () => api.releases.list(projectId),
+    enabled: open,
+  });
+
   const { data: milestones = [] } = useQuery({
     queryKey: queryKeys.milestones(projectId),
     queryFn: () => api.milestones.list(projectId),
@@ -74,6 +89,7 @@ export function TaskDialog({
       priority: "medium",
       assignee_id: "",
       milestone_id: "",
+      release_id: "",
       due_date: "",
       estimate_hours: "",
     },
@@ -89,6 +105,7 @@ export function TaskDialog({
         priority: task.priority,
         assignee_id: task.assignee ? String(task.assignee.id) : "",
         milestone_id: task.milestone ? String(task.milestone.id) : "",
+        release_id: task.release ? String(task.release.id) : "",
         due_date: task.due_date ?? "",
         estimate_hours: task.estimate_hours ? String(task.estimate_hours) : "",
       });
@@ -101,6 +118,7 @@ export function TaskDialog({
         priority: "medium",
         assignee_id: "",
         milestone_id: "",
+      release_id: "",
         due_date: "",
         estimate_hours: "",
       });
@@ -117,6 +135,7 @@ export function TaskDialog({
         priority: values.priority,
         assignee_id: values.assignee_id ? Number(values.assignee_id) : null,
         milestone_id: values.milestone_id ? Number(values.milestone_id) : null,
+        release_id: values.release_id ? Number(values.release_id) : null,
         due_date: values.due_date || null,
         estimate_hours: values.estimate_hours ? Number(values.estimate_hours) : null,
         label_ids: labelIds,
@@ -129,6 +148,7 @@ export function TaskDialog({
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       void queryClient.invalidateQueries({ queryKey: queryKeys.project(projectId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.milestones(projectId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.releases(projectId) });
       toast.success(task ? "Görev güncellendi" : "Görev oluşturuldu");
       onClose();
     },
@@ -218,6 +238,17 @@ export function TaskDialog({
               {milestones.map((milestone) => (
                 <option key={milestone.id} value={milestone.id}>
                   {milestone.title}
+                </option>
+              ))}
+            </Select>
+          </Field>
+
+          <Field label="Sürüm" htmlFor="task-release">
+            <Select id="task-release" {...register("release_id")}>
+              <option value="">Atanmadı</option>
+              {releases.map((release) => (
+                <option key={release.id} value={release.id}>
+                  {release.version} · {RELEASE_ENV_META[release.environment].label}
                 </option>
               ))}
             </Select>

@@ -4,7 +4,11 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import {
   CalendarDays,
+  ChevronDown,
+  ClipboardCopy,
+  FileText,
   GitCommitHorizontal,
+  ListPlus,
   Pencil,
   Plus,
   Rocket,
@@ -16,7 +20,8 @@ import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Dialog } from "../../components/ui/dialog";
 import { Field, Input, Select, Textarea } from "../../components/ui/form";
-import { Badge, EmptyState, Skeleton } from "../../components/ui/misc";
+import { Badge, EmptyState, Skeleton, Spinner } from "../../components/ui/misc";
+import { StatusBadge } from "../../components/badges";
 import { api } from "../../lib/api";
 import { queryKeys } from "../../lib/query";
 import type { Release, ReleaseEnvironment, ReleaseStatus } from "../../lib/types";
@@ -29,6 +34,49 @@ import {
   parseApiDate,
   taskCode,
 } from "../../lib/utils";
+
+/** Sürüme bağlı görevler (açılır liste). */
+function ReleaseTasks({
+  projectId,
+  projectKey,
+  releaseId,
+  onOpenTask,
+}: {
+  projectId: number;
+  projectKey: string;
+  releaseId: number;
+  onOpenTask?: (taskId: number) => void;
+}) {
+  const { data: tasks = [], isLoading } = useQuery({
+    queryKey: queryKeys.tasks(projectId, { release_id: releaseId, view: "release" }),
+    queryFn: () => api.tasks.list(projectId, { release_id: releaseId, limit: 200 }),
+    select: (page) => page.items,
+  });
+
+  if (isLoading) return <Spinner className="mt-2 h-4 w-4" />;
+  if (tasks.length === 0) {
+    return <p className="mt-2 text-[11px] text-slate-400">Bu sürüme bağlı görev yok.</p>;
+  }
+  return (
+    <ul className="mt-2 space-y-1">
+      {tasks.map((task) => (
+        <li key={task.id}>
+          <button
+            type="button"
+            onClick={() => onOpenTask?.(task.id)}
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-slate-50"
+          >
+            <span className="w-20 shrink-0 font-mono text-[11px] text-slate-400">
+              {taskCode(projectKey, task.number)}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-slate-700">{task.title}</span>
+            <StatusBadge status={task.status} />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 const ENVIRONMENTS: ReleaseEnvironment[] = ["development", "staging", "production", "other"];
 const STATUSES: ReleaseStatus[] = ["planned", "deployed", "failed", "rolled_back"];
@@ -105,6 +153,42 @@ export function ReleasesTab({
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
+
+  const [expanded, setExpanded] = useState<number | null>(null);
+  const [changelog, setChangelog] = useState<{ release: Release; markdown: string } | null>(
+    null,
+  );
+
+  const collect = useMutation({
+    mutationFn: (release: Release) => api.releases.collect(projectId, release.id),
+    onSuccess: (result) => {
+      invalidate();
+      void queryClient.invalidateQueries({ queryKey: ["tasks", projectId] });
+      if (result.added > 0) {
+        toast.success(`${result.release.version} sürümüne ${result.added} görev eklendi`);
+        setExpanded(result.release.id);
+      } else {
+        toast.info("Eklenecek yeni tamamlanmış görev yok");
+      }
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  const loadChangelog = useMutation({
+    mutationFn: (release: Release) => api.releases.changelog(projectId, release.id),
+    onSuccess: (result, release) => setChangelog({ release, markdown: result.markdown }),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  async function copyChangelog() {
+    if (!changelog) return;
+    try {
+      await navigator.clipboard.writeText(changelog.markdown);
+      toast.success("Changelog panoya kopyalandı");
+    } catch {
+      toast.error("Panoya kopyalanamadı; metni seçip kopyalayın");
+    }
+  }
 
   const clearCandidate = useMutation({
     mutationFn: (release: Release) =>
@@ -200,6 +284,55 @@ export function ReleasesTab({
                     ) : null}
                   </div>
 
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpanded((current) => (current === release.id ? null : release.id))
+                      }
+                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100"
+                      aria-expanded={expanded === release.id}
+                    >
+                      <ChevronDown
+                        className={cn(
+                          "h-3 w-3 transition-transform",
+                          expanded === release.id && "rotate-180",
+                        )}
+                      />
+                      {release.task_count} görev · {release.done_task_count} tamamlandı
+                    </button>
+                    {canWrite ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon={<ListPlus className="h-3.5 w-3.5" />}
+                        loading={collect.isPending && collect.variables?.id === release.id}
+                        onClick={() => collect.mutate(release)}
+                        title="Aynı ortamdaki önceki sürümden beri tamamlanmış, sürümü olmayan görevleri ekler"
+                      >
+                        Tamamlananları ekle
+                      </Button>
+                    ) : null}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={<FileText className="h-3.5 w-3.5" />}
+                      loading={loadChangelog.isPending && loadChangelog.variables?.id === release.id}
+                      onClick={() => loadChangelog.mutate(release)}
+                    >
+                      Changelog
+                    </Button>
+                  </div>
+
+                  {expanded === release.id ? (
+                    <ReleaseTasks
+                      projectId={projectId}
+                      projectKey={projectKey}
+                      releaseId={release.id}
+                      onOpenTask={onOpenTask}
+                    />
+                  ) : null}
+
                   {release.incidents.length > 0 ? (
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
                       <span className="text-slate-500">
@@ -281,6 +414,35 @@ export function ReleasesTab({
           })}
         </Card>
       )}
+
+      <Dialog
+        open={changelog !== null}
+        onClose={() => setChangelog(null)}
+        title={changelog ? `${changelog.release.version} changelog` : "Changelog"}
+        description="Sürüme bağlı tamamlanmış görevlerden üretildi (Markdown)."
+        size="lg"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setChangelog(null)}>
+              Kapat
+            </Button>
+            <Button
+              icon={<ClipboardCopy className="h-3.5 w-3.5" />}
+              onClick={() => void copyChangelog()}
+            >
+              Kopyala
+            </Button>
+          </>
+        }
+      >
+        <Textarea
+          readOnly
+          rows={12}
+          value={changelog?.markdown ?? ""}
+          className="font-mono text-xs"
+          onFocus={(event) => event.currentTarget.select()}
+        />
+      </Dialog>
 
       <Dialog
         open={editor.open}

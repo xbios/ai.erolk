@@ -153,7 +153,7 @@ User ──< ProjectMember >── Project ──< Task ──< Comment
 | `user` | email (unique), full_name, hashed_password, is_active |
 | `project` | key (unique, 2-10 karakter), name, description, status, owner_id, last_decision_number, last_task_number, incident_tasks_enabled (varsayılan açık) |
 | `projectmember` | project_id + user_id (unique), role: owner/admin/member/viewer |
-| `task` | number (proje içi, `(project_id, number)` unique), title, description, status, priority, assignee_id, milestone_id, created_by_id, due_date, estimate_hours, position, completed_at, incident_service_id (olay görevinin servisi; servis silinince NULL), suspected_release_id (şüpheli sürüm; sürüm silinince NULL) |
+| `task` | number (proje içi, `(project_id, number)` unique), title, description, status, priority, assignee_id, milestone_id, created_by_id, due_date, estimate_hours, position, completed_at, release_id (çıktığı sürüm; görev başına tek), incident_service_id (olay görevinin servisi; servis silinince NULL), suspected_release_id (şüpheli sürüm; sürüm silinince NULL) |
 | `label` / `tasklabel` | proje bazlı etiket, görev-etiket bağlantısı |
 | `milestone` | title, description, due_date, completed_at |
 | `release` | version, environment, status, commit_ref, notes, deployed_at, rollback_candidate, created_by_id |
@@ -200,7 +200,7 @@ Tümü `/api` altında; şema `/api/openapi.json`, doküman `/api/docs`.
 | Süre | `GET/POST /tasks/{id}/time`, `DELETE /tasks/{id}/time/{entry_id}` |
 | Bildirimler | `GET /notifications` (sayfalı), `GET /notifications/unread-count`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all` |
 | Yol haritası | `GET/POST /projects/{id}/milestones`, `PATCH/DELETE /projects/{id}/milestones/{milestone_id}` |
-| Sürümler | `GET/POST /projects/{id}/releases`, `PATCH/DELETE /projects/{id}/releases/{release_id}` |
+| Sürümler | `GET/POST /projects/{id}/releases`, `PATCH/DELETE /projects/{id}/releases/{release_id}`, `POST /projects/{id}/releases/{release_id}/collect`, `GET /projects/{id}/releases/{release_id}/changelog` |
 | Kararlar (ADR) | `GET/POST /projects/{id}/decisions`, `GET/PATCH/DELETE /projects/{id}/decisions/{decision_id}` |
 | Yorumlar | `GET/POST /tasks/{id}/comments`, `DELETE /comments/{id}` |
 | Aktivite | `GET /projects/{id}/activity` (sayfalı) |
@@ -260,7 +260,7 @@ mimari karar kayıtları (ADR) · CI (GitHub Actions) · Alembic migration'ları
 imleçli sayfalama (pano kolon başına 50 görev) · görev listesinde N+1 sorgu giderildi ·
 olay görevi (servis düşünce otomatik `urgent` görev, kesinti süresi yorumu) ·
 postmortem taslağı (olay görevine bağlı not) · sürüm–izleme ilişkisi (grafikte deploy
-işaretleri, şüpheli sürüm, geri alma adayı).
+işaretleri, şüpheli sürüm, geri alma adayı) · sürüm–görev bağı ve changelog.
 Kalan: dosya eki · sprint kapasitesi/velocity · rol bazlı ince yetkiler.
 
 **Faz 3 — Ölçek ve operasyon.**
@@ -288,6 +288,9 @@ denetim dışa aktarma · çok kiracılı yapı · gözlemlenebilirlik (OpenTele
 | Olay görevi servis düzelince kapanmaz | Kök neden ve postmortem ekibin işi; yalnızca kesinti süresi yorum olarak eklenir | — |
 | Postmortem önerilir, zorunlu değil | Küçük kesintilerde görev kapatmayı engellemez; kapanmış ama postmortem'siz olaylarda görev detayında hatırlatma, panoda kapanışta öneri | Hedef: 30 dk'dan uzun kesintilerin %80'i |
 | Şüpheli sürüm yalnızca production, 30 dk pencere | Servislerin ortam bilgisi yok; staging/development deploy'ları production kesintisine yanlışlıkla bağlanmasın diye eşleşmez (grafikte soluk görünür). Pencere sabit | Servis ortamı veya proje ayarlı pencere |
+| Görev başına tek sürüm (`task.release_id`) | "Fix version" modeli; changelog'da tekrar yok. Staging → production akışında görev production sürümüne bağlanır | Gerekirse çoktan çoğa |
+| "Tamamlananları ekle" aynı ortamdaki önceki sürümden beri | Pencere: önceki sürümün deploy anı → bu sürümün deploy anı (yoksa şimdi); yalnızca `done` ve sürümsüz görevler | — |
+| Changelog gruplaması etiketten | Görev türü alanı yok: olay görevleri ve `hata`/`bug` etiketliler "Düzeltmeler", gerisi "Yeni özellikler ve iyileştirmeler" | Görev türü alanı |
 | Geri alma adaylığı olay ayarından bağımsız | Olay görevi kapalı projede de bildirime sürüm yazılır ve sürüm işaretlenir; `rolled_back` veya elle kaldırınca temizlenir | — |
 | Postmortem zaman çizelgesi kontrol kayıtlarından | Kesinti dönemleri `servicecheck`'ten hesaplanır (yorum metnine bağlı değil); servis silinmişse yalnızca görev olayları yazılır | ADR bağı Faz C'deki karar–görev bağıyla |
 | Telegram long-polling (uygulama içinde) | Public URL/webhook gerekmez; tek instance, bildirimler ≤5 sn gecikmeli | Ölçekte webhook + kuyruk |

@@ -15,6 +15,8 @@ from app.schemas.planning import (
     MilestoneCreate,
     MilestoneRead,
     MilestoneUpdate,
+    ReleaseChangelog,
+    ReleaseCollectResult,
     ReleaseCreate,
     ReleaseRead,
     ReleaseUpdate,
@@ -22,6 +24,7 @@ from app.schemas.planning import (
 )
 from app.schemas.task import TaskRead
 from app.services.activity import log_activity
+from app.services.changelog import build_changelog, collectable_tasks
 from app.services.serializers import milestone_to_read, release_to_read, task_to_read
 
 router = APIRouter(tags=["planning"])
@@ -292,6 +295,57 @@ def update_release(
     return release_to_read(session, release)
 
 
+@router.post(
+    "/projects/{project_id}/releases/{release_id}/collect",
+    response_model=ReleaseCollectResult,
+)
+def collect_release_tasks(
+    project_id: int, release_id: int, current_user: CurrentUser, session: DbSession
+) -> ReleaseCollectResult:
+    """Aynı ortamdaki önceki sürümden bu yana tamamlanmış, sürümsüz görevleri bu sürüme bağlar."""
+    project = get_project_for_user(session, project_id, current_user, Role.MEMBER)
+    release = _release_or_404(session, project_id, release_id)
+    tasks, since = collectable_tasks(session, release)
+    now = utcnow()
+    for task in tasks:
+        task.release_id = release.id
+        task.updated_at = now
+        session.add(task)
+    if tasks:
+        project.updated_at = now
+        session.add(project)
+        log_activity(
+            session,
+            project_id=project_id,
+            actor=current_user,
+            action="release.tasks_collected",
+            message=(
+                f'{current_user.full_name} "{release.version}" sürümüne '
+                f"{len(tasks)} tamamlanmış görev ekledi"
+            ),
+            entity_type="release",
+            entity_id=release.id,
+        )
+    session.commit()
+    session.refresh(release)
+    return ReleaseCollectResult(
+        added=len(tasks), since=since, release=release_to_read(session, release)
+    )
+
+
+@router.get(
+    "/projects/{project_id}/releases/{release_id}/changelog", response_model=ReleaseChangelog
+)
+def release_changelog(
+    project_id: int, release_id: int, current_user: CurrentUser, session: DbSession
+) -> ReleaseChangelog:
+    """Sürüme bağlı tamamlanmış görevlerden Markdown changelog."""
+    project = get_project_for_user(session, project_id, current_user)
+    release = _release_or_404(session, project_id, release_id)
+    markdown, task_count = build_changelog(session, release, project)
+    return ReleaseChangelog(markdown=markdown, task_count=task_count)
+
+
 @router.delete(
     "/projects/{project_id}/releases/{release_id}", status_code=status.HTTP_204_NO_CONTENT
 )
@@ -303,11 +357,16 @@ def delete_release(
     version = release.version
     project.updated_at = utcnow()
     session.add(project)
-    # Olay görevleri kalır; yalnızca şüpheli sürüm bağı kalkar.
+    # Görevler kalır; yalnızca sürüm ve şüpheli sürüm bağları kalkar.
     session.execute(
         update(Task)
         .where(Task.suspected_release_id == release_id)  # type: ignore[arg-type]
         .values(suspected_release_id=None)
+    )
+    session.execute(
+        update(Task)
+        .where(Task.release_id == release_id)  # type: ignore[arg-type]
+        .values(release_id=None)
     )
     session.delete(release)
     log_activity(

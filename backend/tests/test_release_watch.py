@@ -16,16 +16,19 @@ def _release(
     version: str = "v1.4.2",
     environment: str = "production",
     release_status: str = "deployed",
-    minutes_ago: int = 10,
+    minutes_ago: int | None = 10,
 ) -> dict:
-    deployed_at = datetime.now(UTC) - timedelta(minutes=minutes_ago)
+    """`minutes_ago=None`: deploy zamanı gönderilmez (henüz yayınlanmamış sürüm)."""
+    deployed_at = (
+        datetime.now(UTC) - timedelta(minutes=minutes_ago) if minutes_ago is not None else None
+    )
     response = client.post(
         f"/api/projects/{project_id}/releases",
         json={
             "version": version,
             "environment": environment,
             "status": release_status,
-            "deployed_at": deployed_at.isoformat(),
+            "deployed_at": deployed_at.isoformat() if deployed_at else None,
         },
         headers=headers,
     )

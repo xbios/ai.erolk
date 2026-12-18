@@ -26,7 +26,9 @@ React + TypeScript arayüz, FastAPI + SQLModel API, tek komutla ayağa kalkan bi
 - **Sürüm kaydı** — ortam (development/staging/production), durum, commit ve notlarla deploy geçmişi.
   Deploy'lar servis grafiğinde dikey çizgi olarak görünür; bir production deploy'undan sonraki 30 dakika
   içinde servis düşerse bildirime ve olay görevine o sürüm yazılır, sürüm "geri alma adayı" olur
-  (geri alınınca veya elle kaldırılınca temizlenir).
+  (geri alınınca veya elle kaldırılınca temizlenir). Görevler bir sürüme bağlanır (görev başına tek
+  sürüm); "Tamamlananları ekle" önceki sürümden beri biten görevleri toplar, changelog bu görevlerden
+  Markdown olarak üretilir (olay ve `hata`/`bug` etiketli görevler "Düzeltmeler" altında).
 - **Bağımlılıklar** — görevler arası "engel" zinciri, panoda kilit göstergesi ve döngü koruması.
 - **Checklist ve süre takibi** — görev içi alt adımlar, tahmini/gerçekleşen saat ve zaman kayıtları.
 - **Komut paleti** — `Ctrl/⌘ K` ile proje, görev ve sayfa araması; görevden doğrudan detaya gitme.
@@ -153,7 +155,7 @@ Tüm uç noktalar `/api` altında; şema `/api/openapi.json`.
 | Süre | `GET/POST /tasks/{id}/time`, `DELETE /tasks/{id}/time/{entry_id}` |
 | Bildirimler | `GET /notifications` (sayfalı), `GET /notifications/unread-count`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all` |
 | Yol haritası | `GET/POST /projects/{id}/milestones`, `PATCH/DELETE /projects/{id}/milestones/{milestone_id}` |
-| Sürümler | `GET/POST /projects/{id}/releases`, `PATCH/DELETE /projects/{id}/releases/{release_id}` |
+| Sürümler | `GET/POST /projects/{id}/releases`, `PATCH/DELETE /projects/{id}/releases/{release_id}`, `POST /projects/{id}/releases/{release_id}/collect`, `GET /projects/{id}/releases/{release_id}/changelog` |
 | Kararlar (ADR) | `GET/POST /projects/{id}/decisions`, `GET/PATCH/DELETE /projects/{id}/decisions/{decision_id}` |
 | Yorumlar | `GET/POST /tasks/{id}/comments`, `DELETE /comments/{id}` |
 | Aktivite | `GET /projects/{id}/activity` (sayfalı) |
