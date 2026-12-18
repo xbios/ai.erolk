@@ -20,6 +20,7 @@ class TaskCreate(SQLModel):
     priority: TaskPriority = TaskPriority.MEDIUM
     assignee_id: int | None = None
     milestone_id: int | None = None
+    release_id: int | None = None
     due_date: date | None = None
     estimate_hours: float | None = Field(default=None, ge=0, le=1000)
     label_ids: list[int] = Field(default_factory=list)
@@ -37,6 +38,7 @@ class TaskUpdate(SQLModel):
     priority: TaskPriority | None = None
     assignee_id: int | None = None
     milestone_id: int | None = None
+    release_id: int | None = None
     due_date: date | None = None
     estimate_hours: float | None = Field(default=None, ge=0, le=1000)
     label_ids: list[int] | None = None
@@ -58,6 +60,8 @@ class TaskRead(SQLModel):
     assignee: UserBrief | None = None
     created_by: UserBrief | None = None
     milestone: MilestoneBrief | None = None
+    # Görevin çıktığı sürüm.
+    release: ReleaseBrief | None = None
     blocked_by: list[TaskBrief] = Field(default_factory=list)
     is_blocked: bool = False
     due_date: date | None = None

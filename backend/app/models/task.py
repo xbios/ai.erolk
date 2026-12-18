@@ -65,6 +65,10 @@ class Task(SQLModel, table=True):
     priority: TaskPriority = Field(default=TaskPriority.MEDIUM, index=True)
     assignee_id: int | None = Field(default=None, foreign_key="user.id", index=True)
     milestone_id: int | None = Field(default=None, foreign_key="milestone.id", index=True)
+    # Görevin çıktığı sürüm (tek sürüm, "fix version"); sürüm silinince bağ kalkar.
+    release_id: int | None = Field(
+        default=None, foreign_key="release.id", index=True, ondelete="SET NULL"
+    )
     created_by_id: int = Field(foreign_key="user.id")
     due_date: date | None = Field(default=None)
     estimate_hours: float | None = Field(default=None, ge=0)

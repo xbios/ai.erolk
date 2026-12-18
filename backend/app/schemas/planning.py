@@ -122,6 +122,9 @@ class ReleaseRead(SQLModel):
     notes: str
     deployed_at: datetime | None = None
     rollback_candidate: bool = False
+    # Sürüme bağlı görevler: toplam ve tamamlanan.
+    task_count: int = 0
+    done_task_count: int = 0
     # Bu sürümü şüpheli gösteren olay görevleri (yeniden eskiye).
     incidents: list[TaskBrief] = Field(default_factory=list)
     created_by: UserBrief | None = None
@@ -133,6 +136,19 @@ class ReleaseBrief(SQLModel):
     version: str
     environment: ReleaseEnvironment
     deployed_at: datetime | None = None
+
+
+class ReleaseCollectResult(SQLModel):
+    """ "Son sürümden beri tamamlananları ekle" sonucu."""
+
+    added: int
+    since: datetime | None = None
+    release: ReleaseRead
+
+
+class ReleaseChangelog(SQLModel):
+    markdown: str
+    task_count: int
 
 
 class TaskDependencyCreate(SQLModel):

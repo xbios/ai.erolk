@@ -162,8 +162,10 @@ def tasks_to_read(session: Session, tasks: Sequence[Task]) -> list[TaskRead]:
         ).all()
     )
 
-    release_ids = {task.suspected_release_id for task in tasks if task.suspected_release_id}
-    suspected_releases = (
+    release_ids = {task.suspected_release_id for task in tasks if task.suspected_release_id} | {
+        task.release_id for task in tasks if task.release_id
+    }
+    releases = (
         {
             release.id: ReleaseBrief(
                 id=release.id or 0,
@@ -206,9 +208,10 @@ def tasks_to_read(session: Session, tasks: Sequence[Task]) -> list[TaskRead]:
             if task.incident_service_id
             else None,
             postmortem_note_id=postmortems.get(task.id),
-            suspected_release=suspected_releases.get(task.suspected_release_id)
+            suspected_release=releases.get(task.suspected_release_id)
             if task.suspected_release_id
             else None,
+            release=releases.get(task.release_id) if task.release_id else None,
         )
         for task in tasks
     ]
@@ -228,6 +231,7 @@ def _task_read(
     incident_service: ServiceBrief | None = None,
     postmortem_note_id: int | None = None,
     suspected_release: ReleaseBrief | None = None,
+    release: ReleaseBrief | None = None,
 ) -> TaskRead:
     return TaskRead(
         id=task.id or 0,
@@ -269,6 +273,7 @@ def _task_read(
         incident_service=incident_service,
         postmortem_note_id=postmortem_note_id,
         suspected_release=suspected_release,
+        release=release,
         completed_at=task.completed_at,
         created_at=task.created_at,
         updated_at=task.updated_at,
@@ -401,6 +406,10 @@ def release_to_read(session: Session, release: Release) -> ReleaseRead:
         notes=release.notes,
         deployed_at=release.deployed_at,
         rollback_candidate=release.rollback_candidate,
+        task_count=_count(session, Task, Task.release_id == release.id),
+        done_task_count=_count(
+            session, Task, Task.release_id == release.id, Task.status == TaskStatus.DONE
+        ),
         incidents=[
             TaskBrief(id=task.id or 0, number=task.number, title=task.title, status=task.status)
             for task in session.exec(

@@ -38,6 +38,7 @@ import {
   cn,
   errorMessage,
   formatDateTime,
+  RELEASE_ENV_META,
   formatRelative,
   parseDateOnly,
   taskCode,
@@ -90,6 +91,12 @@ export function TaskDrawer({
     enabled: taskId !== null,
   });
 
+  const { data: releases = [] } = useQuery({
+    queryKey: queryKeys.releases(projectId),
+    queryFn: () => api.releases.list(projectId),
+    enabled: taskId !== null,
+  });
+
   const { data: milestones = [] } = useQuery({
     queryKey: queryKeys.milestones(projectId),
     queryFn: () => api.milestones.list(projectId),
@@ -127,6 +134,7 @@ export function TaskDrawer({
     void queryClient.invalidateQueries({ queryKey: queryKeys.project(projectId) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.task(taskIdToRefresh) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.milestones(projectId) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.releases(projectId) });
   }
 
   const update = useMutation({
@@ -412,6 +420,26 @@ export function TaskDrawer({
                 {milestones.map((milestone) => (
                   <option key={milestone.id} value={milestone.id}>
                     {milestone.title}
+                  </option>
+                ))}
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-slate-500">Sürüm</p>
+              <Select
+                value={task.release ? String(task.release.id) : ""}
+                disabled={update.isPending}
+                onChange={(event) =>
+                  update.mutate({
+                    release_id: event.target.value ? Number(event.target.value) : null,
+                  })
+                }
+              >
+                <option value="">Atanmadı</option>
+                {releases.map((release) => (
+                  <option key={release.id} value={release.id}>
+                    {release.version} · {RELEASE_ENV_META[release.environment].label}
                   </option>
                 ))}
               </Select>

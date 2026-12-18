@@ -16,6 +16,8 @@ import type {
   ProjectLink,
   ProjectLinkInput,
   ProjectNote,
+  ReleaseChangelog,
+  ReleaseCollectResult,
   ProjectNoteInput,
   Release,
   ReleaseInput,
@@ -42,6 +44,7 @@ export interface TaskListParams {
   priority?: TaskPriority;
   assignee_id?: number;
   milestone_id?: number;
+  release_id?: number;
   label_id?: number;
   /** Başlık/açıklama veya görev numarası (12, #12, DEVT-12). */
   q?: string;
@@ -235,6 +238,13 @@ export const api = {
 
   releases: {
     list: (projectId: number) => request<Release[]>(`/projects/${projectId}/releases`),
+    /** Aynı ortamdaki önceki sürümden beri tamamlanmış, sürümsüz görevleri bağlar. */
+    collect: (projectId: number, releaseId: number) =>
+      request<ReleaseCollectResult>(`/projects/${projectId}/releases/${releaseId}/collect`, {
+        method: "POST",
+      }),
+    changelog: (projectId: number, releaseId: number) =>
+      request<ReleaseChangelog>(`/projects/${projectId}/releases/${releaseId}/changelog`),
     create: (projectId: number, input: ReleaseInput) =>
       request<Release>(`/projects/${projectId}/releases`, {
         method: "POST",

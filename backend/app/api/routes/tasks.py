@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 from app.api.deps import CurrentUser, DbSession, get_project_for_user, get_task_for_user
 from app.core.security import utcnow
 from app.models.notification import Notification, NotificationType
-from app.models.planning import Milestone, TaskDependency
+from app.models.planning import Milestone, Release, TaskDependency
 from app.models.project import Project, ProjectMember, Role
 from app.models.project_context import ProjectNote
 from app.models.task import Label, Task, TaskLabelLink, TaskPriority, TaskStatus
@@ -71,6 +71,14 @@ def _ensure_milestone(session: Session, project_id: int, milestone_id: int | Non
         raise HTTPException(status_code=400, detail="Seçilen milestone bu projede bulunamadı")
 
 
+def _ensure_release(session: Session, project_id: int, release_id: int | None) -> None:
+    if release_id is None:
+        return
+    release = session.get(Release, release_id)
+    if release is None or release.project_id != project_id:
+        raise HTTPException(status_code=400, detail="Seçilen sürüm bu projede bulunamadı")
+
+
 def _reorder(session: Session, project_id: int, task_status: TaskStatus) -> None:
     tasks = session.exec(
         select(Task)
@@ -96,6 +104,7 @@ def list_tasks(
     priority: TaskPriority | None = Query(default=None),
     assignee_id: int | None = Query(default=None),
     milestone_id: int | None = Query(default=None),
+    release_id: int | None = Query(default=None),
     label_id: int | None = Query(default=None),
     q: str | None = Query(
         default=None,
@@ -116,6 +125,8 @@ def list_tasks(
         statement = statement.where(Task.assignee_id == assignee_id)
     if milestone_id is not None:
         statement = statement.where(Task.milestone_id == milestone_id)
+    if release_id is not None:
+        statement = statement.where(Task.release_id == release_id)
     if label_id is not None:
         statement = statement.where(
             Task.id.in_(select(TaskLabelLink.task_id).where(TaskLabelLink.label_id == label_id))
@@ -147,6 +158,7 @@ def create_task(
     project = get_project_for_user(session, project_id, current_user, Role.MEMBER)
     _ensure_assignee(session, project, payload.assignee_id)
     _ensure_milestone(session, project_id, payload.milestone_id)
+    _ensure_release(session, project_id, payload.release_id)
     labels = _resolve_labels(session, project_id, payload.label_ids)
 
     task = Task(
@@ -158,6 +170,7 @@ def create_task(
         priority=payload.priority,
         assignee_id=payload.assignee_id,
         milestone_id=payload.milestone_id,
+        release_id=payload.release_id,
         created_by_id=current_user.id or 0,
         due_date=payload.due_date,
         estimate_hours=payload.estimate_hours,
@@ -259,6 +272,8 @@ def update_task(
         _ensure_assignee(session, project, data["assignee_id"])
     if "milestone_id" in data:
         _ensure_milestone(session, task.project_id, data["milestone_id"])
+    if "release_id" in data:
+        _ensure_release(session, task.project_id, data["release_id"])
     if "label_ids" in data and data["label_ids"] is not None:
         task.labels = _resolve_labels(session, task.project_id, data.pop("label_ids"))
     else:
